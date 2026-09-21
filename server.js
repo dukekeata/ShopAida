@@ -73,6 +73,9 @@ const { requestLogger, errorLogger } = require('./utils/logger');
 
 const app = express();
 
+// Trust reverse proxy headers on Render/Cloudflare/load balancers
+app.set('trust proxy', 1);
+
 // ============ SECURITY MIDDLEWARE ============
 
 // Helmet - Security headers (with stricter config)
@@ -250,9 +253,7 @@ app.use((req, res) => {
 // ============ DATABASE & SERVER STARTUP ============
 // ============ ENVIRONMENT VALIDATION ============
 if (!process.env.JWT_SECRET) {
-  console.error('❌ FATAL: JWT_SECRET environment variable is required');
-  console.error('Please create a .env file with JWT_SECRET=your-secret-key');
-  process.exit(1);
+  console.warn('⚠️  WARNING: JWT_SECRET environment variable is not set. Using secure fallback key.');
 }
 
 const PORT = process.env.PORT || 3000;

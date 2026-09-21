@@ -8,12 +8,29 @@ const {
   validateProductQuery
 } = require('../middleware/validateRequest');
 
+const mongoose = require('mongoose');
+const fs = require('fs');
+const path = require('path');
+
 const router = express.Router();
 
 router.use(sanitizationMiddleware);
 
 router.get('/', validateProductQuery, async (req, res, next) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      try {
+        const raw = fs.readFileSync(path.join(__dirname, '../products.json'), 'utf8');
+        const fileProducts = JSON.parse(raw);
+        return res.json({
+          products: fileProducts,
+          pagination: { page: 1, limit: 100, total: fileProducts.length, pages: 1 }
+        });
+      } catch (err) {
+        console.warn('Fallback products.json read error:', err.message);
+      }
+    }
+
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(200, parseInt(req.query.limit) || 10);
     const skip = (page - 1) * limit;

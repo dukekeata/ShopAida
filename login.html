@@ -100,6 +100,7 @@
       <button id="closeForgotModal" class="forgot-cancel">Cancel</button>
     </div>
   </div>
+  <script src="shared.js"></script>
   <script>
     // Use ShopAida.API_BASE from shared.js (handles localhost vs production automatically)
     const API_BASE = (window.ShopAida && window.ShopAida.API_BASE !== undefined) ? window.ShopAida.API_BASE : '';
@@ -181,8 +182,9 @@
           window.location.href = 'index.html';
         }
       } catch (err) {
+        console.error('[ShopAida Login Error]', err);
         let errorMsg = err.message || 'Login failed. Please try again.';
-        if (errorMsg.includes('Failed to fetch')) {
+        if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError') || errorMsg.includes('Load failed') || errorMsg.includes('fetch')) {
           errorMsg = 'Unable to connect to server. If deployed on Render free tier, the server may be waking up (please wait 30 seconds and try again) or hard-refresh your browser tab (Ctrl+F5).';
         }
         errorDiv.textContent = errorMsg;

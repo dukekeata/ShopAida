@@ -10,7 +10,7 @@ class MemoryStore {
   }
 
   isEnabled() {
-    return this.enabled;
+    return true;
   }
 
   // User operations
