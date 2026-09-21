@@ -102,7 +102,7 @@
   </div>
   <script>
     // Use ShopAida.API_BASE from shared.js (handles localhost vs production automatically)
-    const API_BASE = (window.ShopAida && window.ShopAida.API_BASE) || window.location.origin;
+    const API_BASE = (window.ShopAida && window.ShopAida.API_BASE !== undefined) ? window.ShopAida.API_BASE : '';
 
     // Enhanced login validation
     document.getElementById('loginForm').onsubmit = async function (e) {

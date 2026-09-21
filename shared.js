@@ -1,10 +1,8 @@
 const ShopAida = (function() {
-  const API_BASE = window.API_BASE || (
+  const API_BASE = window.API_BASE !== undefined ? window.API_BASE : (
     window.location.protocol === 'file:'
       ? 'http://localhost:3000'
-      : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-          ? (window.location.port === '5500' ? `${window.location.protocol}//${window.location.hostname}:3000` : window.location.origin)
-          : window.location.origin)
+      : (window.location.port === '5500' ? `${window.location.protocol}//${window.location.hostname}:3000` : '')
   );
 
   function getCurrentUser() {

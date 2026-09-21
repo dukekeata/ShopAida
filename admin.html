@@ -184,7 +184,7 @@
 
   <script src="shared.js"></script>
   <script>
-    const API_BASE = window.ShopAida.API_BASE;
+    const API_BASE = (window.ShopAida && window.ShopAida.API_BASE !== undefined) ? window.ShopAida.API_BASE : '';
 
     function formatDate(value) {
       return value ? new Date(value).toLocaleString() : 'N/A';
