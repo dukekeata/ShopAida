@@ -3,18 +3,49 @@ const nodemailer = require('nodemailer');
 let testAccount = null;
 let transporter = null;
 
+function hasSmtpConfig() {
+  return Boolean(
+    process.env.SMTP_HOST &&
+    process.env.SMTP_USER &&
+    process.env.SMTP_PASS &&
+    !process.env.SMTP_USER.includes('your_email') &&
+    !process.env.SMTP_PASS.includes('your_app_password')
+  );
+}
+
 async function initTransporter() {
   if (transporter) return transporter;
+
+  if (hasSmtpConfig()) {
+    const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
+      }
+    });
+    console.log(`📧 SMTP transporter initialized: ${process.env.SMTP_HOST}`);
+    return transporter;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    console.warn('⚠️ SMTP is not configured in production; emails will not be delivered.');
+    return null;
+  }
+
   try {
     testAccount = await nodemailer.createTestAccount();
     transporter = nodemailer.createTransport({
       host: 'smtp.ethereal.email',
       port: 587,
-      secure: false, // true for 465, false for other ports
+      secure: false,
       auth: {
-        user: testAccount.user, // generated ethereal user
-        pass: testAccount.pass, // generated ethereal password
-      },
+        user: testAccount.user,
+        pass: testAccount.pass
+      }
     });
     console.log(`📧 Ethereal Email test account initialized: ${testAccount.user}`);
     return transporter;
@@ -30,11 +61,14 @@ async function sendEmail(options) {
 
   try {
     const info = await tp.sendMail({
-      from: '"ShopAida" <noreply@shopaida.com>',
+      from: process.env.SMTP_FROM || '"ShopAida" <noreply@shopaida.com>',
       ...options
     });
     console.log('📧 Message sent: %s', info.messageId);
-    console.log('📧 Preview URL: %s', nodemailer.getTestMessageUrl(info));
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) {
+      console.log('📧 Preview URL: %s', previewUrl);
+    }
   } catch (error) {
     console.error('Error sending email:', error);
   }
@@ -89,8 +123,22 @@ const sendPasswordResetEmail = async (userEmail, resetToken, resetUrl) => {
   });
 };
 
+const sendVerificationEmail = async (userEmail, verificationUrl) => {
+  await sendEmail({
+    to: userEmail,
+    subject: 'Verify Your Email - ShopAida',
+    html: `
+      <h1>Verify Your Email</h1>
+      <p>Thank you for registering with ShopAida.</p>
+      <p>Click the link below to verify your email address (expires in 24 hours):</p>
+      <p><a href="${verificationUrl}" style="padding:10px 18px;background:#114b8c;color:#fff;text-decoration:none;border-radius:6px;display:inline-block;">Verify Email</a></p>
+    `
+  });
+};
+
 module.exports = {
   sendOrderConfirmation,
   sendOrderDeclined,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  sendVerificationEmail
 };

@@ -1,24 +1,27 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const LoginAttempt = require('../models/LoginAttempt');
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { generateToken } = require('../utils/jwt');
 const { sanitizationMiddleware, sanitizeEmail } = require('../utils/sanitizer');
-const { validateRegister, validateLogin } = require('../middleware/validateRequest');
+const {
+  validateRegister,
+  validateLogin,
+  validateForgotPassword,
+  validateResetPassword,
+  validateChangePassword,
+  validateProfileUpdate
+} = require('../middleware/validateRequest');
+const { sendPasswordResetEmail, sendVerificationEmail } = require('../utils/email');
 const memoryStore = require('../utils/memoryStore');
 
 const router = express.Router();
 
 // Apply sanitization to all routes
 router.use(sanitizationMiddleware);
-
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 50,
-  skipSuccessfulRequests: true
-});
 
 async function recordLoginAttempt({ email, userId, success, ip, userAgent }) {
   const attemptData = {
@@ -48,7 +51,7 @@ function setAuthCookie(res, token) {
 }
 
 // Register
-router.post('/register', authLimiter, validateRegister, async (req, res, next) => {
+router.post('/register', validateRegister, async (req, res, next) => {
   try {
     const { email, password, firstName, lastName } = req.body;
     const sanitizedEmail = sanitizeEmail(email);
@@ -98,7 +101,7 @@ router.post('/register', authLimiter, validateRegister, async (req, res, next) =
 
       await user.save();
 
-      const token = generateToken(user._id, user.email);
+      const token = generateToken(user._id, user.email, user.role || 'user');
       setAuthCookie(res, token);
 
       res.status(201).json({
@@ -113,7 +116,7 @@ router.post('/register', authLimiter, validateRegister, async (req, res, next) =
 });
 
 // Login
-router.post('/login', authLimiter, validateLogin, async (req, res, next) => {
+router.post('/login', validateLogin, async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const sanitizedEmail = sanitizeEmail(email);
@@ -121,25 +124,44 @@ router.post('/login', authLimiter, validateLogin, async (req, res, next) => {
     // Check if MongoDB is available
     const useMemoryStore = mongoose.connection.readyState !== 1;
 
-
-
     if (useMemoryStore) {
       // Use in-memory storage
       const user = await memoryStore.findUserByEmail(sanitizedEmail);
       if (!user) {
+        await recordLoginAttempt({
+          email: sanitizedEmail,
+          userId: null,
+          success: false,
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] || ''
+        });
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
       const isMatch = await memoryStore.comparePassword(password, user.password);
       if (!isMatch) {
+        await recordLoginAttempt({
+          email: sanitizedEmail,
+          userId: user._id || user.id,
+          success: false,
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] || ''
+        });
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
       if (!user.isActive) {
+        await recordLoginAttempt({
+          email: sanitizedEmail,
+          userId: user._id || user.id,
+          success: false,
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] || ''
+        });
         return res.status(403).json({ error: 'Account is disabled' });
       }
 
-      const token = generateToken(user._id, user.email);
+      const token = generateToken(user._id, user.email, user.role || 'user');
       setAuthCookie(res, token);
 
       await recordLoginAttempt({
@@ -220,11 +242,6 @@ router.post('/logout', (req, res) => {
   res.json({ message: 'Logged out successfully' });
 });
 
-const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
-const { sendPasswordResetEmail } = require('../utils/email');
-const { validateForgotPassword, validateResetPassword } = require('../middleware/validateRequest');
-
 // Current user
 router.get('/me', authMiddleware, async (req, res, next) => {
   try {
@@ -249,10 +266,18 @@ router.get('/me', authMiddleware, async (req, res, next) => {
 });
 
 // Update Profile
-router.put('/me', authMiddleware, async (req, res, next) => {
+router.put('/me', authMiddleware, validateProfileUpdate, async (req, res, next) => {
   try {
     const { firstName, lastName, phone, address } = req.body;
     const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+
+    const cleanAddress = address && typeof address === 'object' ? {
+      street: address.street ?? '',
+      city: address.city ?? '',
+      state: address.state ?? '',
+      country: address.country ?? '',
+      zipCode: address.zipCode ?? ''
+    } : undefined;
 
     if (useMemoryStore) {
       const user = await memoryStore.findUserById(req.user.userId);
@@ -260,7 +285,8 @@ router.put('/me', authMiddleware, async (req, res, next) => {
       if (firstName !== undefined) user.firstName = firstName;
       if (lastName !== undefined) user.lastName = lastName;
       if (phone !== undefined) user.phone = phone;
-      if (address !== undefined) user.address = address;
+      if (cleanAddress !== undefined) user.address = { ...(user.address || {}), ...cleanAddress };
+      user.updatedAt = new Date();
       return res.json({ message: 'Profile updated successfully', user: memoryStore.getUserData(user) });
     }
 
@@ -269,10 +295,124 @@ router.put('/me', authMiddleware, async (req, res, next) => {
     if (firstName !== undefined) user.firstName = firstName;
     if (lastName !== undefined) user.lastName = lastName;
     if (phone !== undefined) user.phone = phone;
-    if (address !== undefined) user.address = address;
+    if (cleanAddress !== undefined) user.address = { ...(user.address || {}), ...cleanAddress };
     await user.save();
 
     res.json({ message: 'Profile updated successfully', user: user.toJSON() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Change Password
+router.put('/change-password', authMiddleware, validateChangePassword, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+
+    if (useMemoryStore) {
+      const user = await memoryStore.findUserById(req.user.userId);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      const isMatch = await memoryStore.comparePassword(currentPassword, user.password);
+      if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect' });
+      const salt = await bcrypt.genSalt(10);
+      user.password = await bcrypt.hash(newPassword, salt);
+      user.updatedAt = new Date();
+      return res.json({ message: 'Password updated successfully' });
+    }
+
+    const user = await User.findById(req.user.userId).select('+password');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.oauthProvider !== 'local' || !user.password) {
+      return res.status(400).json({ error: 'Password cannot be changed for OAuth accounts' });
+    }
+    const isMatch = await user.comparePassword(currentPassword);
+    if (!isMatch) return res.status(400).json({ error: 'Current password is incorrect' });
+
+    user.password = newPassword;
+    await user.save();
+    res.json({ message: 'Password updated successfully' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Request Email Verification
+router.post('/request-verification', authMiddleware, async (req, res, next) => {
+  try {
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const verificationExpiry = new Date(Date.now() + 24 * 3600000);
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+    let targetEmail = '';
+
+    if (useMemoryStore) {
+      const user = await memoryStore.findUserById(req.user.userId);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      if (user.emailVerified) return res.json({ message: 'Email is already verified.' });
+      user.emailVerificationToken = verificationToken;
+      user.emailVerificationExpiry = verificationExpiry;
+      targetEmail = user.email;
+    } else {
+      const user = await User.findById(req.user.userId);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      if (user.emailVerified) return res.json({ message: 'Email is already verified.' });
+      user.emailVerificationToken = verificationToken;
+      user.emailVerificationExpiry = verificationExpiry;
+      await user.save();
+      targetEmail = user.email;
+    }
+
+    const verifyUrl = `${req.protocol}://${req.get('host')}/api/auth/verify-email?token=${verificationToken}`;
+    await sendVerificationEmail(targetEmail, verifyUrl);
+
+    const payload = { message: 'Verification email sent.' };
+    if (process.env.NODE_ENV !== 'production') {
+      payload.verificationToken = verificationToken;
+    }
+    res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Verify Email
+router.get('/verify-email', async (req, res, next) => {
+  try {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!token) {
+      return res.status(400).json({ error: 'Verification token is required' });
+    }
+
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+    if (useMemoryStore) {
+      let foundUser = null;
+      for (const u of memoryStore.users.values()) {
+        if (u.emailVerificationToken === token && u.emailVerificationExpiry > new Date()) {
+          foundUser = u;
+          break;
+        }
+      }
+      if (!foundUser) {
+        return res.status(400).json({ error: 'Invalid or expired verification token' });
+      }
+      foundUser.emailVerified = true;
+      foundUser.emailVerificationToken = undefined;
+      foundUser.emailVerificationExpiry = undefined;
+      return res.json({ message: 'Email verified successfully' });
+    }
+
+    const user = await User.findOne({
+      emailVerificationToken: token,
+      emailVerificationExpiry: { $gt: new Date() }
+    });
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid or expired verification token' });
+    }
+    user.emailVerified = true;
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpiry = undefined;
+    await user.save();
+    res.json({ message: 'Email verified successfully' });
   } catch (err) {
     next(err);
   }
@@ -307,10 +447,13 @@ router.post('/forgot-password', validateForgotPassword, async (req, res, next) =
     const resetUrl = `${req.protocol}://${req.get('host')}/login.html?token=${resetToken}`;
     await sendPasswordResetEmail(sanitizedEmail, resetToken, resetUrl);
 
-    res.json({
-      message: 'If an account with that email exists, a password reset email has been sent.',
-      resetToken // included in response for dev testing
-    });
+    const responsePayload = {
+      message: 'If an account with that email exists, a password reset email has been sent.'
+    };
+    if (process.env.NODE_ENV !== 'production') {
+      responsePayload.resetToken = resetToken;
+    }
+    res.json(responsePayload);
   } catch (err) {
     next(err);
   }

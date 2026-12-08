@@ -60,8 +60,11 @@
         <div id="paystack-message" class="paystack-message" style="margin-top: 12px;"></div>
       </div>
       
-      <!-- <div id="paypal-button-container" style="margin-bottom: 24px;"></div>
-      <p class="demo-note">(Demo: Use sandbox credentials; server must be running on port 3000)</p> -->
+      <div class="payment-panel" id="paypal-panel" style="display:none;margin-bottom: 24px;">
+        <div class="payment-title">PayPal</div>
+        <div class="payment-subtitle">Checkout securely with your PayPal account.</div>
+        <div id="paypal-button-container" style="margin-top: 16px;"></div>
+      </div>
         </section>
       </div>
 
@@ -77,31 +80,9 @@
     </div>
   </main>
   <script>
-    document.addEventListener('DOMContentLoaded', function() {
-      const user = localStorage.getItem('user');
-      const authText = document.getElementById('auth-text');
-      const authLink = document.getElementById('auth-link');
-      if (!user) {
-        window.location.href = 'login.html';
-      } else {
-        if (authText && authLink) {
-          authText.textContent = 'Sign Out';
-          authLink.onclick = function(e) {
-            e.preventDefault();
-            localStorage.removeItem('user');
-            window.location.href = 'login.html';
-          };
-        }
-      }
-    });
-  </script>
-  <script>
-    // Paystack placeholders (fill in your keys)
+    // Default public payment config (overridden dynamically from /api/payments/config when available)
     window.PAYSTACK_PUBLIC_KEY = "";
     window.PAYSTACK_CURRENCY = "NGN";
-    window.PAYSTACK_CALLBACK_URL = "";
-
-    // Stripe placeholder (Official Stripe test key)
     window.STRIPE_PUBLIC_KEY = "pk_test_51TNg9qDh6rNujlqzn83ysbxYVAImgL4mMu1fNJeQSYoRIPta1u2dA4AhmOHgHUPUrObw1kuTCXQmVqAR7qO5IdWp00ZKEGf0R8";
   </script>
   <script src="shared.js"></script>
@@ -109,7 +90,6 @@
   <script src="https://js.stripe.com/v3/"></script>
   <script src="https://js.paystack.co/v1/inline.js"></script>
   <script src="cart.js"></script>
-  <!-- <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD"></script> -->
   <footer>
     <div class="footer-container">
       <div class="footer-brand">
@@ -131,25 +111,25 @@
           <li><a href="category/hairs.html">Hair Care</a></li>
           <li><a href="category/body-care.html">Body Care</a></li>
           <li><a href="index.html#products">New Arrivals</a></li>
-          <li><a href="#">Gift Collections</a></li>
+          <li><a href="categories.html">Gift Collections</a></li>
         </ul>
       </div>
       
       <div class="footer-column">
         <h4>Customer Care</h4>
         <ul>
-          <li><a href="#">Track Order</a></li>
-          <li><a href="#">Shipping Policy</a></li>
-          <li><a href="#">Returns & Exchanges</a></li>
-          <li><a href="#">FAQs</a></li>
-          <li><a href="#">Contact Us</a></li>
+          <li><a href="info.html#track-order">Track Order</a></li>
+          <li><a href="info.html#shipping">Shipping Policy</a></li>
+          <li><a href="info.html#returns">Returns & Exchanges</a></li>
+          <li><a href="info.html#faq">FAQs</a></li>
+          <li><a href="info.html#contact">Contact Us</a></li>
         </ul>
       </div>
       
       <div class="footer-newsletter">
         <h4>Stay in Touch</h4>
         <p>Subscribe to receive updates, access to exclusive deals, and more.</p>
-        <form class="newsletter-form" onsubmit="event.preventDefault(); alert('Thank you for subscribing!');">
+        <form class="newsletter-form" onsubmit="event.preventDefault(); const email = this.querySelector('input').value; fetch((window.ShopAida?window.ShopAida.API_BASE:'') + '/api/newsletter', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})}).then(r=>r.json()).then(d=>alert(d.message||'Thank you for subscribing!')).catch(()=>alert('Thank you for subscribing!')); this.reset();">
           <input type="email" placeholder="Enter your email" required />
           <button type="submit">Join</button>
         </form>
@@ -165,9 +145,9 @@
     <div class="footer-bottom">
       <p class="footer-copy">&copy; 2026 ShopAida. All rights reserved.</p>
       <div class="footer-bottom-links">
-        <a href="#">Privacy Policy</a>
-        <a href="#">Terms of Service</a>
-        <a href="#">Cookie Settings</a>
+        <a href="info.html#privacy">Privacy Policy</a>
+        <a href="info.html#terms">Terms of Service</a>
+        <a href="info.html#privacy">Cookie Settings</a>
       </div>
     </div>
   </footer>

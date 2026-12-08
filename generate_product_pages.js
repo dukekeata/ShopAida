@@ -71,6 +71,7 @@ try {
         <a href="../categories.html">Categories</a> 
         <a href="../index.html">Shop</a>
         <a href="../cart.html"><i class="fas fa-shopping-cart nav-icon"></i>Cart</a>
+        <a href="../profile.html" id="profile-link" style="display:none;"><i class="fas fa-user nav-icon"></i>Profile</a>
         <a href="../login.html" id="auth-link"><i class="fas fa-sign-in-alt nav-icon"></i><span id="auth-text">Login</span></a>
       </nav>
     </div>

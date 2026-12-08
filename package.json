@@ -10,7 +10,7 @@
     "dev": "cross-env NODE_ENV=development node server.js",
     "lint": "npx eslint . --ext .js",
     "lint:fix": "npx eslint . --ext .js --fix",
-    "test": "node test/validation-test.js"
+    "test": "node test/validation-test.js && node test/api-test.js"
   },
   "engines": {
     "node": ">=18"

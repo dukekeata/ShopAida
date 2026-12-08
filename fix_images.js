@@ -57,7 +57,7 @@ async function updateImages() {
 
   // 3. Update products.json
   const productsPath = path.join(__dirname, 'products.json');
-  let products = JSON.parse(fs.readFileSync(productsPath, 'utf8'));
+  const products = JSON.parse(fs.readFileSync(productsPath, 'utf8'));
   for (const mapping of imageMappings) {
     const p = products.find(prod => prod.id === mapping.targetId);
     if (p) {

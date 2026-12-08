@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Product Details | ShopAida</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="images/logo-mark.png" type="image/png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+  <header>
+    <div class="navbar" role="navigation" aria-label="Main Navigation">
+      <div class="navbar-top">
+        <div class="logo"><a href="index.html" class="logo-link"><img src="images/logo-mark.png" class="logo-mark" alt="ShopAida mark" /></a> <div><span class="brand">ShopAida</span><div class="logo-tagline">Curated Elegance</div></div></div>
+        <nav class="navbar-links">
+          <a href="categories.html" aria-label="Categories"><i class="fas fa-th-list nav-icon"></i>Categories</a>
+          <a href="index.html" class="shop-link"><i class="fas fa-store nav-icon"></i>Shop</a>
+          <a href="cart.html"><i class="fas fa-shopping-cart nav-icon"></i>Cart</a>
+          <a href="profile.html" id="profile-link" style="display:none;"><i class="fas fa-user nav-icon"></i>Profile</a>
+          <a href="login.html" id="auth-link"><i class="fas fa-sign-in-alt nav-icon"></i><span id="auth-text">Login</span></a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main style="max-width:900px;margin:32px auto;padding:0 24px;" id="product-detail-main">
+    <div style="text-align:center;padding:48px;color:#555;">Loading product details...</div>
+  </main>
+
+  <footer class="footer-content">
+    <div class="footer-copy">&copy; 2026 ShopAida. All rights reserved.</div>
+  </footer>
+
+  <script src="shared.js"></script>
+  <script src="script.js"></script>
+  <script>
+    function esc(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const main = document.getElementById('product-detail-main');
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+      if (!id) {
+        main.innerHTML = '<div class="load-error">No product specified. <a href="index.html">Return to shop</a></div>';
+        return;
+      }
+
+      try {
+        const apiBase = window.ShopAida ? window.ShopAida.API_BASE : '';
+        const res = await fetch(`${apiBase}/api/products/${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error('Product not found');
+        const p = await res.json();
+
+        const pid = (p.metadata && p.metadata.originalId) ? p.metadata.originalId : (p._id || p.id);
+        const img = (p.images && p.images[0]) ? p.images[0] : (p.image || 'images/placeholder.svg');
+        const sub = p.subcategory || (Array.isArray(p.tags) && p.tags[0]) || '';
+        const priceFormatted = window.ShopAida ? window.ShopAida.formatCurrency(p.price) : '₦' + p.price;
+
+        document.title = `${p.name} | ShopAida`;
+        window.__product = { id: pid, name: p.name, price: p.price, image: img };
+
+        main.innerHTML = `
+          <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
+            <img src="${esc(img)}" alt="${esc(p.name)}" style="width:320px;height:320px;object-fit:cover;border-radius:12px;border:1px solid #eee;" onerror="this.onerror=null;this.src='images/placeholder.svg';" />
+            <div style="flex:1;min-width:300px;">
+              <h1 style="color:var(--primary);margin-bottom:8px;">${esc(p.name)}</h1>
+              <div style="font-size:1rem;color:var(--muted);margin-bottom:12px;">${esc(p.category || 'General')}${sub ? ' • ' + esc(sub) : ''}</div>
+              <div style="font-size:1.8rem;font-weight:700;margin-bottom:20px;color:var(--text);">${esc(priceFormatted)}</div>
+              ${p.stock === 0 ? '<p style="color:#c62828;font-weight:600;margin-bottom:12px;">Out of stock</p>' : `<button class="add-btn" onclick="addToCart('${esc(pid)}')" style="max-width:240px;">Add to Cart</button>`}
+              <div style="margin-top:24px;color:var(--muted);font-size:0.95rem;line-height:1.6;">
+                <p><i class="fas fa-truck" style="margin-right:8px;"></i>Free shipping on orders over ₦100,000</p>
+                <p><i class="fas fa-shield-alt" style="margin-right:8px;"></i>Secure payment processing</p>
+                <p><i class="fas fa-undo" style="margin-right:8px;"></i>Satisfaction guaranteed</p>
+              </div>
+            </div>
+          </div>
+          <section style="margin-top:40px;border-top:1px solid #eee;padding-top:24px;">
+            <h2 style="margin-bottom:12px;">About this product</h2>
+            <p style="color:#444;line-height:1.7;">${esc(p.description || `${p.name} from ShopAida.`)}</p>
+          </section>
+        `;
+      } catch (err) {
+        main.innerHTML = `<div class="load-error" style="padding:32px;text-align:center;">${esc(err.message)}. <a href="index.html">Back to shop</a></div>`;
+      }
+    });
+  </script>
+</body>
+</html>

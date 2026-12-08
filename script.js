@@ -11,14 +11,29 @@ function slugify(text) {
 }
 
 function getRootPath() {
-  if (window.location.pathname.includes('/category/') || window.location.pathname.includes('/product/')) {
+  const p = window.location.pathname || '';
+  if (/\/category\/[^/]+\/[^/]+/.test(p)) {
+    return '../../';
+  }
+  if (p.includes('/category/') || p.includes('/product/')) {
     return '../';
   }
   return './';
 }
 
-function getProductsJsonPath() {
-  return getRootPath() + 'products.json';
+function escapeHtml(str) {
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function getProductUrl(product) {
+  const slug = slugify(product.name || 'product');
+  if (product.metadata && product.metadata.originalId) {
+    return getRootPath() + `product/${product.metadata.originalId}-${slug}.html`;
+  }
+  if (/^\d+$/.test(String(product.id))) {
+    return getRootPath() + `product/${product.id}-${slug}.html`;
+  }
+  return getRootPath() + `product.html?id=${encodeURIComponent(product._id || product.id)}`;
 }
 
 const categoryImages = {
@@ -149,8 +164,8 @@ function renderCategories() {
       a.href = '#';
       a.className = 'category-card';
       a.onclick = (e) => { e.preventDefault(); setCategoryFilter(category, null); window.scrollTo({ top: document.getElementById('products').offsetTop - 80, behavior: 'smooth' }); };
-      const safeImgSrc = imgSrc.startsWith('http') || imgSrc.startsWith('/') ? imgSrc : getRootPath() + imgSrc;
-      a.innerHTML = `<img src="${safeImgSrc}" alt="${category}" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /><div class="category-label">${category}</div>`;
+      const safeImgSrc = escapeHtml(imgSrc.startsWith('http') || imgSrc.startsWith('/') ? imgSrc : getRootPath() + imgSrc);
+      a.innerHTML = `<img src="${safeImgSrc}" alt="${escapeHtml(category)}" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /><div class="category-label">${escapeHtml(category)}</div>`;
       gallery.appendChild(a);
     });
   }
@@ -228,21 +243,23 @@ function createProductCard(product) {
   try {
     const productCard = document.createElement('div');
     productCard.className = 'product-card';
-    const slug = slugify(product.name || 'product');
-    const productUrl = getRootPath() + `product/${product.id}-${slug}.html`;
-    
+    const productUrl = getProductUrl(product);
+
     // Fallback image handling
     const imgSrc = product.image ? (product.image.startsWith('http') ? product.image : getRootPath() + product.image) : getRootPath() + 'images/placeholder.svg';
-    
+    const safeName = escapeHtml(product.name || 'Product');
+    const safeSub = escapeHtml(product.subcategory || product.category || '');
+    const safeId = escapeHtml(product.id);
+
     productCard.innerHTML = `
       <a href="${productUrl}">
-        <img src="${imgSrc}" alt="${product.name || 'Product'}" class="product-img-frame" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" />
+        <img src="${escapeHtml(imgSrc)}" alt="${safeName}" class="product-img-frame" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" />
       </a>
-      <div class="product-name"><a href="${productUrl}">${product.name || 'Product'}</a></div>
-      <div class="product-sub">${product.subcategory || product.category || ''}</div>
+      <div class="product-name"><a href="${productUrl}">${safeName}</a></div>
+      <div class="product-sub">${safeSub}</div>
       <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
       <div class="product-actions">
-        <button class="add-btn" onclick="addToCart('${product.id}')">Add</button>
+        <button class="add-btn" onclick="addToCart('${safeId}')">Add</button>
         <a class="view-btn" href="${productUrl}">View</a>
       </div>
     `;
@@ -317,17 +334,16 @@ function renderNewArrivalsGrid() {
   }
 
   newest.forEach(product => {
-    const slug = slugify(product.name);
-    const productUrl = getRootPath() + `product/${product.id}-${slug}.html`;
+    const productUrl = getProductUrl(product);
     const card = document.createElement('a');
     card.className = 'new-arrival-card';
     card.href = productUrl;
     const imgSrc = (product.image && (product.image.startsWith('http://') || product.image.startsWith('https://'))) ? product.image : (getRootPath() + (product.image || 'images/placeholder.svg'));
     card.innerHTML = `
-      <img src="${imgSrc}" alt="${product.name}" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" />
+      <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(product.name)}" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" />
       <div class="new-arrival-copy">
-        <div class="new-arrival-name">${product.name}</div>
-        <div class="new-arrival-meta">${product.category || 'New'} · ${window.ShopAida.formatCurrency(product.price)}</div>
+        <div class="new-arrival-name">${escapeHtml(product.name)}</div>
+        <div class="new-arrival-meta">${escapeHtml(product.category || 'New')} · ${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
       </div>
     `;
     grid.appendChild(card);
@@ -348,17 +364,17 @@ function buildCarousel(items, opts = {}) {
   items.forEach(product => {
     const slide = document.createElement('div');
     slide.className = 'carousel-slide';
-    const slug = slugify(product.name);
-    const productUrl = getRootPath() + `product/${product.id}-${slug}.html`;
+    const productUrl = getProductUrl(product);
     const imgSrc = (product.image && (product.image.startsWith('http://') || product.image.startsWith('https://'))) ? product.image : (getRootPath() + (product.image || 'images/placeholder.svg'));
+    const safeName = escapeHtml(product.name);
     slide.innerHTML = `
       <div class="product-card" role="listitem" tabindex="0">
-        <a href="${productUrl}"><img src="${imgSrc}" alt="${product.name}" class="product-img-frame" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /></a>
-        <div class="product-name"><a href="${productUrl}">${product.name}</a></div>
-        <div class="product-sub">${product.category || ''}</div>
-        <div class="product-price">${window.ShopAida.formatCurrency(product.price)}</div>
+        <a href="${productUrl}"><img src="${escapeHtml(imgSrc)}" alt="${safeName}" class="product-img-frame" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /></a>
+        <div class="product-name"><a href="${productUrl}">${safeName}</a></div>
+        <div class="product-sub">${escapeHtml(product.category || '')}</div>
+        <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
         <div class="product-actions">
-          <button class="add-btn" onclick="addToCart('${product.id}')">Add</button>
+          <button class="add-btn" onclick="addToCart('${escapeHtml(product.id)}')">Add</button>
           <a class="view-btn" href="${productUrl}">View</a>
         </div>
       </div>
@@ -446,18 +462,12 @@ function buildCarousel(items, opts = {}) {
 // Render homepage carousels for New / Discounts / Featured / Seasonal
 function renderHomeCarousels() {
   try {
-    const debugBox = document.getElementById('carousel-debug');
-    if (debugBox) debugBox.textContent = 'renderHomeCarousels: called — products=' + (products ? products.length : 0);
-    console.log('renderHomeCarousels: called, products.length=', products && products.length);
-
     const newEl = document.getElementById('carousel-new');
     const discEl = document.getElementById('carousel-discounts');
     const featEl = document.getElementById('carousel-featured');
     const seasEl = document.getElementById('carousel-seasonal');
-    if (!products || !products.length) {
-      if (debugBox) debugBox.textContent += ' (no products found)';
-      return;
-    }
+    if (!newEl && !discEl && !featEl && !seasEl) return;
+    if (!products || !products.length) return;
 
     // New products (most recent)
     const newProducts = products.slice().sort((a,b) => String(b.createdAt || b._id || b.id).localeCompare(String(a.createdAt || a._id || a.id))).slice(0,10);

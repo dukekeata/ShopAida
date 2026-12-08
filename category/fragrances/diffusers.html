@@ -13,9 +13,12 @@
   <header>
     <div class="navbar">
       <div class="logo">ShopAida</div>
-      <nav>
+      <nav class="navbar-links">
         <a href="../../categories.html">Categories</a>
         <a href="../../index.html">Shop</a>
+        <a href="../../cart.html">Cart</a>
+        <a href="../../profile.html" id="profile-link" style="display:none;">Profile</a>
+        <a href="../../login.html" id="auth-link"><span id="auth-text">Login</span></a>
       </nav>
     </div>
   </header>
@@ -25,12 +28,27 @@
     <section id="products-grid" class="products-grid" style="margin-top:24px;"></section>
   </main>
   <footer class="footer-content">&copy; 2026 ShopAida</footer>
+  <script src="../../shared.js"></script>
   <script src="../../script.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       try {
-        const res = await fetch('../../products.json');
-        const list = await res.json();
+        const apiBase = window.ShopAida ? window.ShopAida.API_BASE : '';
+        let list = [];
+        try {
+          const res = await fetch(`${apiBase}/api/products?limit=200`);
+          if (!res.ok) throw new Error('API unavailable');
+          const data = await res.json();
+          list = (Array.isArray(data) ? data : (data.products || [])).map(p => ({
+            ...p,
+            id: (p.metadata && p.metadata.originalId) ? p.metadata.originalId : (p._id || p.id),
+            image: (p.images && p.images.length ? p.images[0] : (p.image || '')),
+            subcategory: p.subcategory || (p.tags && p.tags.length ? p.tags[0] : null)
+          }));
+        } catch (apiErr) {
+          const res = await fetch('../../products.json');
+          list = await res.json();
+        }
         const filtered = list.filter(p => p.subcategory === 'Diffusers');
         renderCategoryProducts(filtered);
       } catch (e) {

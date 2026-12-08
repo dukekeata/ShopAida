@@ -8,7 +8,7 @@ const OrderSchema = new mongoose.Schema({
     required: true
   },
   items: [{
-    productId: Number,
+    productId: mongoose.Schema.Types.Mixed,
     name: String,
     price: Number,
     quantity: Number,
@@ -24,7 +24,7 @@ const OrderSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'completed', 'failed', 'refunded'],
+    enum: ['pending', 'processing', 'shipped', 'delivered', 'completed', 'cancelled', 'failed', 'refunded'],
     default: 'pending'
   },
   paymentMethod: {

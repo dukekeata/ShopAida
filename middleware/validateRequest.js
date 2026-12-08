@@ -6,7 +6,7 @@ const handleValidationErrors = (req, res, next) => {
     return res.status(400).json({
       error: 'Validation failed',
       details: errors.array().map(err => ({
-        field: err.param,
+        field: err.path || err.param,
         message: err.msg,
         value: err.value
       }))
@@ -94,8 +94,8 @@ const validatePaystackInitialize = [
     .normalizeEmail()
     .trim(),
   body('amount')
-    .isInt({ min: 100 })
-    .withMessage('Amount must be at least 100 kobo (₦1.00)'),
+    .isFloat({ min: 1 })
+    .withMessage('Amount must be at least 1'),
   body('items')
     .optional()
     .isArray()
@@ -180,8 +180,8 @@ const validateProductQuery = [
     .withMessage('Page must be a positive integer'),
   query('limit')
     .optional()
-    .isInt({ min: 1, max: 100 })
-    .withMessage('Limit must be between 1 and 100'),
+    .isInt({ min: 1, max: 200 })
+    .withMessage('Limit must be between 1 and 200'),
   query('category')
     .optional()
     .trim(),
@@ -276,6 +276,67 @@ const validateStripeCreatePaymentIntent = [
   handleValidationErrors
 ];
 
+const validateForgotPassword = [
+  body('email')
+    .isEmail()
+    .withMessage('Must be a valid email address')
+    .normalizeEmail({ gmail_remove_dots: false })
+    .trim(),
+  handleValidationErrors
+];
+
+const validateResetPassword = [
+  body('token')
+    .notEmpty()
+    .withMessage('Reset token is required')
+    .trim(),
+  body('password')
+    .isLength({ min: 8 })
+    .withMessage('Password must be at least 8 characters')
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9])/)
+    .withMessage('Password must contain uppercase, lowercase, number, and special character'),
+  handleValidationErrors
+];
+
+const validateChangePassword = [
+  body('currentPassword')
+    .notEmpty()
+    .withMessage('Current password is required'),
+  body('newPassword')
+    .isLength({ min: 8 })
+    .withMessage('New password must be at least 8 characters')
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9])/)
+    .withMessage('New password must contain uppercase, lowercase, number, and special character'),
+  handleValidationErrors
+];
+
+const validateProfileUpdate = [
+  body('firstName')
+    .optional({ checkFalsy: true })
+    .isLength({ min: 2 })
+    .withMessage('First name must be at least 2 characters')
+    .matches(/^[a-zA-Z\s'-]+$/)
+    .withMessage('First name contains invalid characters')
+    .trim(),
+  body('lastName')
+    .optional({ checkFalsy: true })
+    .isLength({ min: 2 })
+    .withMessage('Last name must be at least 2 characters')
+    .matches(/^[a-zA-Z\s'-]+$/)
+    .withMessage('Last name contains invalid characters')
+    .trim(),
+  body('phone')
+    .optional({ checkFalsy: true })
+    .matches(/^[\d\s+()-]{7,20}$/)
+    .withMessage('Invalid phone number format')
+    .trim(),
+  body('address')
+    .optional()
+    .isObject()
+    .withMessage('Address must be an object'),
+  handleValidationErrors
+];
+
 const validatePagination = [
   query('page')
     .optional()
@@ -291,6 +352,10 @@ const validatePagination = [
 module.exports = {
   validateRegister,
   validateLogin,
+  validateForgotPassword,
+  validateResetPassword,
+  validateChangePassword,
+  validateProfileUpdate,
   validatePayPalCreateOrder,
   validatePayPalCaptureOrder,
   validatePaystackInitialize,

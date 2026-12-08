@@ -1,5 +1,6 @@
 // server.js - Secure Express server with authentication and payment integration
 require('dotenv').config();
+const mongoose = require('mongoose');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -31,11 +32,11 @@ async function ensureDefaultAdmin() {
     isActive: true
   };
 
-  if (memoryStore.isEnabled()) {
+  if (mongoose.connection.readyState !== 1 && memoryStore.isEnabled()) {
     const existing = await memoryStore.findUserByEmail(adminEmail);
     if (!existing) {
       await memoryStore.createUser(adminData);
-      console.log(`✅ Default admin created: ${adminEmail} / ${DEFAULT_ADMIN_PASSWORD}`);
+      console.log(`✅ Default admin created (memory): ${adminEmail}`);
     } else if (existing.role !== 'admin' || !existing.emailVerified) {
       existing.role = 'admin';
       existing.emailVerified = true;
@@ -43,6 +44,8 @@ async function ensureDefaultAdmin() {
     }
     return;
   }
+
+  if (mongoose.connection.readyState !== 1) return;
 
   const existing = await User.findOne({ email: adminEmail });
   if (existing) {
@@ -164,10 +167,11 @@ const authLimiter = rateLimit({
 
 app.use('/api/auth', authLimiter);
 
-// Stricter rate limiting for payment endpoints
+// Stricter rate limiting for payment endpoints (skip Stripe webhooks)
 const paymentLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 3,
+  max: 10,
+  skip: (req) => req.path === '/stripe/webhook',
   message: 'Too many payment requests, please try again later.'
 });
 
@@ -209,9 +213,23 @@ app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/upload', uploadRoutes);
 
+// ============ NEWSLETTER ============
+app.post('/api/newsletter', (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please provide a valid email address.' });
+  }
+  memoryStore.newsletter.add(email);
+  res.json({ message: 'Thank you for subscribing to ShopAida!' });
+});
+
 // ============ HEALTH CHECK ============
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.get('/favicon.ico', (req, res) => {
+  res.sendFile(path.join(__dirname, 'images', 'logo-mark.png'));
 });
 
 // ============ STATIC FRONTEND MOUNTING ============
@@ -229,7 +247,8 @@ app.use('/products.json', express.static(path.join(__dirname, 'products.json')))
 const frontendPages = [
   'index.html', 'login.html', 'register.html', 'cart.html',
   'categories.html', 'profile.html', 'admin.html',
-  'order-success.html', 'auth-success.html'
+  'order-success.html', 'auth-success.html',
+  'product.html', 'info.html'
 ];
 frontendPages.forEach(page => {
   app.get(`/${page}`, (req, res) => {
@@ -260,7 +279,7 @@ const PORT = process.env.PORT || 3000;
 
 const { autoSeedIfNeeded } = require('./seed');
 
-(async () => {
+async function startServer() {
   try {
     // Connect to database
     await connectDB();
@@ -277,11 +296,17 @@ const { autoSeedIfNeeded } = require('./seed');
   }
 
   // Start server
-  app.listen(PORT, () => {
+  return app.listen(PORT, () => {
     console.log(`✅ Server running on port ${PORT}`);
     console.log(`📝 Environment: ${process.env.NODE_ENV || 'development'}`);
   });
-})();
+}
 
+if (require.main === module) {
+  startServer();
+}
+
+app.ensureDefaultAdmin = ensureDefaultAdmin;
+app.startServer = startServer;
 module.exports = app;
 

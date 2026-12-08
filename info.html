@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Care & Information - ShopAida</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="images/logo-mark.png" type="image/png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .info-container { max-width: 960px; margin: 36px auto; padding: 0 20px; display: grid; gap: 24px; }
+    .info-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); }
+    .info-card h2 { margin-bottom: 10px; color: var(--primary); }
+    .info-card p, .info-card li { color: #334155; line-height: 1.7; }
+    .info-card ul { padding-left: 20px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="navbar" role="navigation" aria-label="Main Navigation">
+      <div class="navbar-top">
+        <div class="logo"><a href="index.html" class="logo-link"><img src="images/logo-mark.png" class="logo-mark" alt="ShopAida mark" /></a> <div><span class="brand">ShopAida</span><div class="logo-tagline">Curated Elegance</div></div></div>
+        <nav class="navbar-links">
+          <a href="categories.html"><i class="fas fa-th-list nav-icon"></i>Categories</a>
+          <a href="index.html" class="shop-link"><i class="fas fa-store nav-icon"></i>Shop</a>
+          <a href="cart.html"><i class="fas fa-shopping-cart nav-icon"></i>Cart</a>
+          <a href="profile.html" id="profile-link" style="display:none;"><i class="fas fa-user nav-icon"></i>Profile</a>
+          <a href="login.html" id="auth-link"><i class="fas fa-sign-in-alt nav-icon"></i><span id="auth-text">Login</span></a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="info-container">
+    <section id="track-order" class="info-card">
+      <h2>Track Your Order</h2>
+      <p>Sign in and enter your order ID below to check its current status, or view all orders in your <a href="profile.html">Profile</a>.</p>
+      <form id="trackOrderForm" style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+        <input type="text" id="trackOrderId" placeholder="Enter Order ID" required style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        <button type="submit" class="primary-btn" style="padding:10px 18px;border:none;border-radius:8px;background:var(--primary);color:#fff;cursor:pointer;">Track Order</button>
+      </form>
+      <div id="trackOrderResult" style="margin-top:12px;font-size:0.95rem;"></div>
+    </section>
+
+    <section id="shipping" class="info-card">
+      <h2>Shipping Policy</h2>
+      <p>Orders are processed within 1–2 business days. Standard delivery takes 3–5 business days domestically and 7–14 business days internationally. Orders over ₦100,000 qualify for complimentary express shipping.</p>
+    </section>
+
+    <section id="returns" class="info-card">
+      <h2>Returns &amp; Exchanges</h2>
+      <p>Unopened fragrances, body care, and hair products may be returned or exchanged within 14 days of delivery in original packaging. Pending orders can be cancelled directly from your <a href="profile.html">Profile</a>.</p>
+    </section>
+
+    <section id="faq" class="info-card">
+      <h2>Frequently Asked Questions</h2>
+      <ul>
+        <li><strong>Are your products authentic?</strong> Yes, all fragrances, hair extensions, and body care items are sourced directly from vetted suppliers.</li>
+        <li><strong>Which payment methods are accepted?</strong> Card payments via Stripe, Paystack (cards, bank transfer, USSD), and PayPal where configured.</li>
+      </ul>
+    </section>
+
+    <section id="contact" class="info-card">
+      <h2>Contact Us</h2>
+      <p>Email: <a href="mailto:info@shopaida.com">info@shopaida.com</a> | Phone: +358 41 7224702</p>
+    </section>
+
+    <section id="privacy" class="info-card">
+      <h2>Privacy Policy &amp; Cookie Settings</h2>
+      <p>ShopAida stores only the account, shipping, and order details necessary to fulfill your purchases and secure your session using HttpOnly authentication cookies and local cart state.</p>
+    </section>
+
+    <section id="terms" class="info-card">
+      <h2>Terms of Service</h2>
+      <p>By placing an order on ShopAida, you agree to provide accurate shipping details and comply with applicable local regulations.</p>
+    </section>
+  </main>
+
+  <footer class="footer-content">
+    <div class="footer-copy">&copy; 2026 ShopAida. All rights reserved.</div>
+  </footer>
+
+  <script src="shared.js"></script>
+  <script>
+    document.getElementById('trackOrderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const orderId = document.getElementById('trackOrderId').value.trim();
+      const resultEl = document.getElementById('trackOrderResult');
+      const apiBase = window.ShopAida ? window.ShopAida.API_BASE : '';
+      try {
+        const res = await fetch(`${apiBase}/api/orders/${encodeURIComponent(orderId)}`, {
+          headers: { ...window.ShopAida.getAuthHeaders() },
+          credentials: 'include'
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not find order (make sure you are logged in).');
+        resultEl.style.color = '#1e293b';
+        resultEl.textContent = `Order #${data._id || data.id} — Status: ${data.status} — Total: ${window.ShopAida.formatCurrency(data.totalAmount)}`;
+      } catch (err) {
+        resultEl.style.color = '#c62828';
+        resultEl.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

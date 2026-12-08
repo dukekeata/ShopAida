@@ -48,6 +48,14 @@
               <form id="registerForm" autocomplete="off">
                 <div class="register-error" id="registerError">Registration error.</div>
                 <div class="auth-field">
+                  <label for="firstName">First Name</label>
+                  <input type="text" id="firstName" name="firstName" placeholder="First Name (optional)" />
+                </div>
+                <div class="auth-field">
+                  <label for="lastName">Last Name</label>
+                  <input type="text" id="lastName" name="lastName" placeholder="Last Name (optional)" />
+                </div>
+                <div class="auth-field">
                   <label for="email">Email</label>
                   <input type="email" id="email" name="email" placeholder="Email" required />
                 </div>
@@ -57,6 +65,10 @@
                   <small style="display:block;margin-top:4px;color:#64748b;font-size:0.85em;">
                     Must be 8+ characters with uppercase, lowercase, number, and special character
                   </small>
+                </div>
+                <div class="auth-field">
+                  <label for="confirmPassword">Confirm Password</label>
+                  <input type="password" id="confirmPassword" name="confirmPassword" placeholder="Confirm Password" required minlength="8" />
                 </div>
                 <button type="submit">Register</button>
                 <div class="register-links">
@@ -79,12 +91,26 @@
           document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('registerForm').onsubmit = async function(e) {
               e.preventDefault();
+              const firstName = document.getElementById('firstName').value.trim();
+              const lastName = document.getElementById('lastName').value.trim();
               const email = document.getElementById('email').value.trim();
               const password = document.getElementById('password').value;
+              const confirmPassword = document.getElementById('confirmPassword').value;
               const errorDiv = document.getElementById('registerError');
               const submitBtn = this.querySelector('button[type="submit"]');
               
               errorDiv.style.display = 'none';
+
+              if (firstName && firstName.length < 2) {
+                errorDiv.textContent = 'First name must be at least 2 characters.';
+                errorDiv.style.display = 'block';
+                return;
+              }
+              if (lastName && lastName.length < 2) {
+                errorDiv.textContent = 'Last name must be at least 2 characters.';
+                errorDiv.style.display = 'block';
+                return;
+              }
               
               // Validation
               if (!email) {
@@ -134,6 +160,12 @@
                 errorDiv.style.display = 'block';
                 return;
               }
+
+              if (password !== confirmPassword) {
+                errorDiv.textContent = 'Passwords do not match.';
+                errorDiv.style.display = 'block';
+                return;
+              }
               
               // Show loading state
               submitBtn.disabled = true;
@@ -144,7 +176,7 @@
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   credentials: 'include',
-                  body: JSON.stringify({ email, password })
+                  body: JSON.stringify({ email, password, firstName, lastName })
                 });
                 
                 let data;
@@ -195,6 +227,9 @@
               document.getElementById('products-grid').innerHTML = '<div class="load-error">Failed to load products. Please try again later.</div>';
             }
           }
+          function esc(str) {
+            return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          }
           function renderProducts(products) {
             const grid = document.getElementById('products-grid');
             grid.innerHTML = '';
@@ -202,9 +237,9 @@
               const card = document.createElement('div');
               card.className = 'product-card register-product-card';
               card.innerHTML = `
-                <img class="register-product-img" src="${product.image}" alt="${product.name}" />
-                <div class="register-product-title">${product.name}</div>
-                <div class="register-product-price">$${product.price.toFixed(2)}</div>
+                <img class="register-product-img" src="${esc(product.image)}" alt="${esc(product.name)}" />
+                <div class="register-product-title">${esc(product.name)}</div>
+                <div class="register-product-price">₦${Number(product.price || 0).toLocaleString()}</div>
               `;
               grid.appendChild(card);
             });

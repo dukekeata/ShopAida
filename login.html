@@ -30,7 +30,6 @@
       </div>
     </div>
   </header>
-  <script src="shared.js"></script>
   <main>
     <div class="login-page">
       <div class="login-background-overlay"></div>
@@ -52,13 +51,6 @@
                 class="fab fa-google"></i><span>Google</span></button>
             <button type="button" class="social-btn facebook" id="facebookSignIn"><i
                 class="fab fa-facebook"></i><span>Facebook</span></button>
-            <button type="button" class="social-btn apple" id="appleSignIn"><i
-                class="fab fa-apple"></i><span>Apple</span></button>
-          </div>
-
-          <div class="dev-admin-credentials"
-            style="display:none;margin:18px 0 0;padding:14px 16px;border-radius:18px;background:rgba(11,135,147,0.08);color:#102a43;font-size:0.95rem;line-height:1.5;">
-            <strong></strong> <strong></strong>
           </div>
 
           <div class="divider">or sign in with email</div>
@@ -93,10 +85,8 @@
       <h3 class="forgot-title">Reset Password</h3>
       <div id="forgotError" class="forgot-error"></div>
       <label for="forgotEmail" class="forgot-label">Email</label>
-      <input type="email" id="forgotEmail" class="forgot-input">
-      <label for="securityAnswer" class="forgot-label">What is your favorite color?</label>
-      <input type="text" id="securityAnswer" class="forgot-input">
-      <button id="resetPasswordBtn" class="forgot-btn">Reset Password</button>
+      <input type="email" id="forgotEmail" class="forgot-input" placeholder="Enter your account email">
+      <button id="resetPasswordBtn" class="forgot-btn">Send Reset Link</button>
       <button id="closeForgotModal" class="forgot-cancel">Cancel</button>
     </div>
   </div>
@@ -190,13 +180,25 @@
         errorDiv.textContent = errorMsg;
         errorDiv.style.display = 'block';
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Login';
+        submitBtn.textContent = 'Sign In';
       }
     };
 
-    // Forgot Password Modal Logic
+    // Forgot Password & OAuth Error Handling
     const urlParams = new URLSearchParams(window.location.search);
     const resetToken = urlParams.get('token');
+    const oauthError = urlParams.get('error');
+
+    if (oauthError) {
+      const errorDiv = document.getElementById('loginError');
+      const errorMessages = {
+        invalid_state: 'Sign-in session expired. Please try again.',
+        missing_email: 'Your social account did not provide an email address.',
+        oauth_failed: 'Social sign-in failed. Please try again or use email.'
+      };
+      errorDiv.textContent = errorMessages[oauthError] || 'Authentication failed. Please try again.';
+      errorDiv.style.display = 'block';
+    }
 
     if (resetToken) {
       document.getElementById('forgotPasswordModal').style.display = 'flex';
@@ -204,8 +206,6 @@
       document.querySelector('label[for="forgotEmail"]').textContent = 'New Password';
       document.getElementById('forgotEmail').type = 'password';
       document.getElementById('forgotEmail').placeholder = 'Enter new password (8+ chars)';
-      document.querySelector('label[for="securityAnswer"]').style.display = 'none';
-      document.getElementById('securityAnswer').style.display = 'none';
       document.getElementById('resetPasswordBtn').textContent = 'Save New Password';
     }
 
@@ -221,7 +221,9 @@
       try {
         const res = await fetch(`${API_BASE}/auth/google?redirect=${encodeURIComponent(redirectUrl)}`, { redirect: 'manual' });
         if (res.status === 500) {
-          alert('Google Sign-In is not configured yet. Please configure GOOGLE_CLIENT_ID on your server.');
+          const errorDiv = document.getElementById('loginError');
+          errorDiv.textContent = 'Google Sign-In is not configured on this server yet.';
+          errorDiv.style.display = 'block';
           return;
         }
         window.location.href = `${API_BASE}/auth/google?redirect=${encodeURIComponent(redirectUrl)}`;
@@ -234,7 +236,9 @@
       try {
         const res = await fetch(`${API_BASE}/auth/facebook?redirect=${encodeURIComponent(redirectUrl)}`, { redirect: 'manual' });
         if (res.status === 500) {
-          alert('Facebook Sign-In is not configured yet. Please configure FACEBOOK_APP_ID on your server.');
+          const errorDiv = document.getElementById('loginError');
+          errorDiv.textContent = 'Facebook Sign-In is not configured on this server yet.';
+          errorDiv.style.display = 'block';
           return;
         }
         window.location.href = `${API_BASE}/auth/facebook?redirect=${encodeURIComponent(redirectUrl)}`;
@@ -242,15 +246,6 @@
         window.location.href = `${API_BASE}/auth/facebook?redirect=${encodeURIComponent(redirectUrl)}`;
       }
     };
-
-    document.getElementById('appleSignIn').onclick = function () {
-      alert('Apple sign-in is not connected yet.');
-    };
-
-    if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-      const devNotice = document.querySelector('.dev-admin-credentials');
-      if (devNotice) devNotice.style.display = 'block';
-    }
 
     document.getElementById('closeForgotModal').onclick = function () {
       document.getElementById('forgotPasswordModal').style.display = 'none';
@@ -332,25 +327,25 @@
           <li><a href="category/hairs.html">Hair Care</a></li>
           <li><a href="category/body-care.html">Body Care</a></li>
           <li><a href="index.html#products">New Arrivals</a></li>
-          <li><a href="#">Gift Collections</a></li>
+          <li><a href="categories.html">Gift Collections</a></li>
         </ul>
       </div>
 
       <div class="footer-column">
         <h4>Customer Care</h4>
         <ul>
-          <li><a href="#">Track Order</a></li>
-          <li><a href="#">Shipping Policy</a></li>
-          <li><a href="#">Returns & Exchanges</a></li>
-          <li><a href="#">FAQs</a></li>
-          <li><a href="#">Contact Us</a></li>
+          <li><a href="info.html#track-order">Track Order</a></li>
+          <li><a href="info.html#shipping">Shipping Policy</a></li>
+          <li><a href="info.html#returns">Returns & Exchanges</a></li>
+          <li><a href="info.html#faq">FAQs</a></li>
+          <li><a href="info.html#contact">Contact Us</a></li>
         </ul>
       </div>
 
       <div class="footer-newsletter">
         <h4>Stay in Touch</h4>
         <p>Subscribe to receive updates, access to exclusive deals, and more.</p>
-        <form class="newsletter-form" onsubmit="event.preventDefault(); alert('Thank you for subscribing!');">
+        <form class="newsletter-form" onsubmit="event.preventDefault(); const email = this.querySelector('input').value; fetch((window.ShopAida?window.ShopAida.API_BASE:'') + '/api/newsletter', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})}).then(r=>r.json()).then(d=>alert(d.message||'Thank you for subscribing!')).catch(()=>alert('Thank you for subscribing!')); this.reset();">
           <input type="email" placeholder="Enter your email" required />
           <button type="submit">Join</button>
         </form>
@@ -366,9 +361,9 @@
     <div class="footer-bottom">
       <p class="footer-copy">&copy; 2026 ShopAida. All rights reserved.</p>
       <div class="footer-bottom-links">
-        <a href="#">Privacy Policy</a>
-        <a href="#">Terms of Service</a>
-        <a href="#">Cookie Settings</a>
+        <a href="info.html#privacy">Privacy Policy</a>
+        <a href="info.html#terms">Terms of Service</a>
+        <a href="info.html#privacy">Cookie Settings</a>
       </div>
     </div>
   </footer>

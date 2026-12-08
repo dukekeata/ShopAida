@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
@@ -12,6 +14,15 @@ const { validatePagination } = require('../middleware/validateRequest');
 const router = express.Router();
 router.use(sanitizationMiddleware);
 
+function loadFallbackProducts() {
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, '../products.json'), 'utf8');
+    return JSON.parse(raw);
+  } catch (err) {
+    return [];
+  }
+}
+
 router.get('/', adminMiddleware, (req, res) => {
   res.json({
     message: 'Admin API available',
@@ -19,7 +30,8 @@ router.get('/', adminMiddleware, (req, res) => {
       '/api/admin/overview',
       '/api/admin/orders',
       '/api/admin/products',
-      '/api/admin/activity'
+      '/api/admin/activity',
+      '/api/admin/users'
     ]
   });
 });
@@ -37,7 +49,7 @@ router.get('/overview', adminMiddleware, async (req, res, next) => {
     let failedLoginAttempts = 0;
 
     if (useMemoryStore) {
-      totalProducts = memoryStore.products.size;
+      totalProducts = memoryStore.products.size || loadFallbackProducts().length;
       totalOrders = memoryStore.orders.size;
       totalUsers = memoryStore.users.size;
       recentOrders = Array.from(memoryStore.orders.values())
@@ -95,8 +107,8 @@ router.get('/overview', adminMiddleware, async (req, res, next) => {
 
 router.get('/activity', adminMiddleware, validatePagination, async (req, res, next) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(50, parseInt(req.query.limit) || 10);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit, 10) || 10);
     const skip = (page - 1) * limit;
     const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
 
@@ -130,9 +142,20 @@ router.get('/activity', adminMiddleware, validatePagination, async (req, res, ne
 
 router.get('/orders', adminMiddleware, validatePagination, async (req, res, next) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(50, parseInt(req.query.limit) || 10);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit, 10) || 10);
     const skip = (page - 1) * limit;
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+
+    if (useMemoryStore) {
+      const all = Array.from(memoryStore.orders.values()).sort((a, b) => b.createdAt - a.createdAt);
+      const total = all.length;
+      const orders = all.slice(skip, skip + limit);
+      return res.json({
+        orders,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+      });
+    }
 
     const orders = await Order.find()
       .sort({ createdAt: -1 })
@@ -157,9 +180,22 @@ router.get('/orders', adminMiddleware, validatePagination, async (req, res, next
 
 router.get('/products', adminMiddleware, validatePagination, async (req, res, next) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(50, parseInt(req.query.limit) || 10);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit, 10) || 10);
     const skip = (page - 1) * limit;
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+
+    if (useMemoryStore) {
+      const all = memoryStore.products.size
+        ? Array.from(memoryStore.products.values())
+        : loadFallbackProducts();
+      const total = all.length;
+      const products = all.slice(skip, skip + limit);
+      return res.json({
+        products,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+      });
+    }
 
     const products = await Product.find()
       .sort({ createdAt: -1 })
@@ -185,8 +221,8 @@ router.get('/products', adminMiddleware, validatePagination, async (req, res, ne
 // Manage Users
 router.get('/users', adminMiddleware, validatePagination, async (req, res, next) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(50, parseInt(req.query.limit) || 10);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit, 10) || 10);
     const skip = (page - 1) * limit;
     const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
 
@@ -227,6 +263,10 @@ router.patch('/users/:userId/role', adminMiddleware, async (req, res, next) => {
     }
 
     const { userId } = req.params;
+    if (String(userId) === String(req.user.userId) && role !== 'admin') {
+      return res.status(400).json({ error: 'You cannot demote your own admin account' });
+    }
+
     const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
 
     if (useMemoryStore) {
@@ -236,6 +276,10 @@ router.patch('/users/:userId/role', adminMiddleware, async (req, res, next) => {
       return res.json({ message: 'Role updated successfully', user: memoryStore.getUserData(u) });
     }
 
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -243,6 +287,40 @@ router.patch('/users/:userId/role', adminMiddleware, async (req, res, next) => {
     await user.save();
 
     res.json({ message: 'Role updated successfully', user: user.toJSON() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/users/:userId/status', adminMiddleware, async (req, res, next) => {
+  try {
+    const { isActive } = req.body;
+    if (typeof isActive !== 'boolean') {
+      return res.status(400).json({ error: 'isActive must be a boolean' });
+    }
+
+    const { userId } = req.params;
+    if (String(userId) === String(req.user.userId) && !isActive) {
+      return res.status(400).json({ error: 'You cannot deactivate your own account' });
+    }
+
+    const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+    if (useMemoryStore) {
+      const u = await memoryStore.findUserById(userId);
+      if (!u) return res.status(404).json({ error: 'User not found' });
+      u.isActive = isActive;
+      return res.json({ message: 'User status updated', user: memoryStore.getUserData(u) });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    user.isActive = isActive;
+    await user.save();
+    res.json({ message: 'User status updated', user: user.toJSON() });
   } catch (err) {
     next(err);
   }

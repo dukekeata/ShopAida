@@ -25,9 +25,12 @@
   </header>
   <main class="profile-section">
     <section class="account-card" aria-labelledby="account-heading">
-      <div style="display:flex;justify-space-between;align-items:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <h1 id="account-heading" style="margin:0;">Account overview</h1>
-        <button id="editProfileBtn" class="primary-btn" style="padding:8px 16px;border:none;background:#114b8c;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;">Edit Profile</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="editProfileBtn" class="primary-btn" style="padding:8px 16px;border:none;background:#114b8c;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;">Edit Profile</button>
+          <button id="changePasswordBtn" class="primary-btn" style="padding:8px 16px;border:1px solid #114b8c;background:#fff;color:#114b8c;border-radius:6px;cursor:pointer;font-weight:600;">Change Password</button>
+        </div>
       </div>
       <p id="account-summary" class="account-summary">Loading your profile...</p>
       <div id="account-details" class="account-details"></div>
@@ -35,7 +38,7 @@
 
     <!-- Edit Profile Modal -->
     <div id="editProfileModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;">
-      <div class="modal-content" style="background:#fff;padding:24px;border-radius:12px;width:100%;max-width:450px;">
+      <div class="modal-content" style="background:#fff;padding:24px;border-radius:12px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;">
         <h2 style="margin-top:0;">Edit Profile</h2>
         <div id="editProfileStatus" style="display:none;margin-bottom:12px;"></div>
         <form id="editProfileForm">
@@ -51,9 +54,59 @@
             <label style="display:block;font-weight:600;margin-bottom:4px;">Phone</label>
             <input type="text" id="editPhone" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
           </div>
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-weight:600;margin-bottom:4px;">Street Address</label>
+            <input type="text" id="editStreet" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">City</label>
+              <input type="text" id="editCity" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+            </div>
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">State</label>
+              <input type="text" id="editState" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Country</label>
+              <input type="text" id="editCountry" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+            </div>
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">ZIP / Postal Code</label>
+              <input type="text" id="editZipCode" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+            </div>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
             <button type="button" id="closeProfileModal" style="padding:8px 16px;background:transparent;border:1px solid #ccc;border-radius:6px;cursor:pointer;">Cancel</button>
             <button type="submit" style="padding:8px 16px;background:#114b8c;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Change Password Modal -->
+    <div id="changePasswordModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;">
+      <div class="modal-content" style="background:#fff;padding:24px;border-radius:12px;width:100%;max-width:420px;">
+        <h2 style="margin-top:0;">Change Password</h2>
+        <div id="changePasswordStatus" style="display:none;margin-bottom:12px;"></div>
+        <form id="changePasswordForm">
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-weight:600;margin-bottom:4px;">Current Password</label>
+            <input type="password" id="currentPassword" required style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-weight:600;margin-bottom:4px;">New Password</label>
+            <input type="password" id="newPassword" required minlength="8" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="display:block;font-weight:600;margin-bottom:4px;">Confirm New Password</label>
+            <input type="password" id="confirmNewPassword" required minlength="8" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+            <button type="button" id="closePasswordModal" style="padding:8px 16px;background:transparent;border:1px solid #ccc;border-radius:6px;cursor:pointer;">Cancel</button>
+            <button type="submit" style="padding:8px 16px;background:#114b8c;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Update Password</button>
           </div>
         </form>
       </div>
@@ -90,25 +143,25 @@
           <li><a href="category/hairs.html">Hair Care</a></li>
           <li><a href="category/body-care.html">Body Care</a></li>
           <li><a href="index.html#products">New Arrivals</a></li>
-          <li><a href="#">Gift Collections</a></li>
+          <li><a href="categories.html">Gift Collections</a></li>
         </ul>
       </div>
       
       <div class="footer-column">
         <h4>Customer Care</h4>
         <ul>
-          <li><a href="#">Track Order</a></li>
-          <li><a href="#">Shipping Policy</a></li>
-          <li><a href="#">Returns & Exchanges</a></li>
-          <li><a href="#">FAQs</a></li>
-          <li><a href="#">Contact Us</a></li>
+          <li><a href="info.html#track-order">Track Order</a></li>
+          <li><a href="info.html#shipping">Shipping Policy</a></li>
+          <li><a href="info.html#returns">Returns & Exchanges</a></li>
+          <li><a href="info.html#faq">FAQs</a></li>
+          <li><a href="info.html#contact">Contact Us</a></li>
         </ul>
       </div>
       
       <div class="footer-newsletter">
         <h4>Stay in Touch</h4>
         <p>Subscribe to receive updates, access to exclusive deals, and more.</p>
-        <form class="newsletter-form" onsubmit="event.preventDefault(); alert('Thank you for subscribing!');">
+        <form class="newsletter-form" onsubmit="event.preventDefault(); const email = this.querySelector('input').value; fetch((window.ShopAida?window.ShopAida.API_BASE:'') + '/api/newsletter', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})}).then(r=>r.json()).then(d=>alert(d.message||'Thank you for subscribing!')).catch(()=>alert('Thank you for subscribing!')); this.reset();">
           <input type="email" placeholder="Enter your email" required />
           <button type="submit">Join</button>
         </form>
@@ -124,9 +177,9 @@
     <div class="footer-bottom">
       <p class="footer-copy">&copy; 2026 ShopAida. All rights reserved.</p>
       <div class="footer-bottom-links">
-        <a href="#">Privacy Policy</a>
-        <a href="#">Terms of Service</a>
-        <a href="#">Cookie Settings</a>
+        <a href="info.html#privacy">Privacy Policy</a>
+        <a href="info.html#terms">Terms of Service</a>
+        <a href="info.html#privacy">Cookie Settings</a>
       </div>
     </div>
   </footer>
@@ -134,12 +187,16 @@
   <script>
     const API_BASE = (window.ShopAida && window.ShopAida.API_BASE !== undefined) ? window.ShopAida.API_BASE : '';
 
+    function esc(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function renderOrderSummary(order) {
       const lines = [];
       if (Array.isArray(order.items)) {
         lines.push('<ul class="order-items">');
         order.items.forEach(item => {
-          lines.push(`<li>${item.name} ×${item.quantity} — ${window.ShopAida.formatCurrency(item.price)}</li>`);
+          lines.push(`<li>${esc(item.name)} ×${Number(item.quantity) || 1} — ${window.ShopAida.formatCurrency(item.price)}</li>`);
         });
         lines.push('</ul>');
       }
@@ -159,8 +216,8 @@
           <li class="timeline-event ${isLast ? 'active' : ''}">
             <div class="timeline-marker"><i class="fas ${isLast ? 'fa-check-circle' : 'fa-circle'}"></i></div>
             <div class="timeline-content">
-              <strong>${event.status}</strong>
-              <p>${event.message || ''}</p>
+              <strong>${esc(event.status)}</strong>
+              <p>${esc(event.message || '')}</p>
               <span class="timeline-time">${new Date(event.timestamp).toLocaleString()}</span>
             </div>
           </li>
@@ -171,6 +228,22 @@
       return html;
     }
 
+    async function cancelOrder(orderId) {
+      if (!confirm('Are you sure you want to cancel this order?')) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/orders/${encodeURIComponent(orderId)}`, {
+          method: 'DELETE',
+          headers: { ...window.ShopAida.getAuthHeaders() },
+          credentials: 'include'
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to cancel order.');
+        loadOrders();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
     function renderOrders(orders) {
       const container = document.getElementById('orders-list');
       if (!orders || !orders.length) {
@@ -179,28 +252,48 @@
       }
       container.innerHTML = '';
       orders.forEach(order => {
+        const oid = order._id || order.id;
         const card = document.createElement('article');
         card.className = 'order-card';
+        const addr = order.shippingAddress || {};
+        const cancelBtn = order.status === 'pending'
+          ? `<div style="margin-top:12px;"><button onclick="cancelOrder('${esc(oid)}')" style="padding:6px 12px;background:#e53935;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;">Cancel Order</button></div>`
+          : '';
         card.innerHTML = `
           <header class="order-card-header">
-            <div><strong>Order #${order._id || order.id}</strong></div>
-            <div class="order-status ${order.status}">${order.status || 'pending'}</div>
+            <div><strong>Order #${esc(oid)}</strong></div>
+            <div class="order-status ${esc(order.status)}">${esc(order.status || 'pending')}</div>
           </header>
           <div class="order-meta">
             <span>${new Date(order.createdAt).toLocaleString()}</span>
             <span>${window.ShopAida.formatCurrency(order.totalAmount)}</span>
           </div>
           <div class="order-shipping">
-            <strong>Ship to:</strong> ${order.shippingAddress?.street || 'N/A'}, ${order.shippingAddress?.city || ''}, ${order.shippingAddress?.country || ''}
+            <strong>Ship to:</strong> ${esc(addr.street || 'N/A')}, ${esc(addr.city || '')}, ${esc(addr.country || '')}
           </div>
           ${renderOrderSummary(order)}
           ${renderOrderTimeline(order)}
+          ${cancelBtn}
         `;
         container.appendChild(card);
       });
     }
 
     let currentUser = null;
+
+    async function requestVerification() {
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/request-verification`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...window.ShopAida.getAuthHeaders() },
+          credentials: 'include'
+        });
+        const data = await res.json();
+        alert(data.message || 'Verification email sent.');
+      } catch (err) {
+        alert('Failed to request verification email.');
+      }
+    }
 
     async function loadProfile() {
       try {
@@ -213,26 +306,40 @@
         });
         if (!res.ok) throw new Error('Unable to load profile.');
         currentUser = await res.json();
+        localStorage.setItem('user', JSON.stringify(currentUser));
+        const addr = currentUser.address || {};
+        const addrText = [addr.street, addr.city, addr.state, addr.country, addr.zipCode].filter(Boolean).join(', ');
+        const verifyHtml = currentUser.emailVerified
+          ? '<span style="color:#2e7d32;font-weight:600;">Verified</span>'
+          : '<span style="color:#d97706;font-weight:600;">Unverified</span> <button onclick="requestVerification()" style="margin-left:8px;padding:3px 10px;border:1px solid #114b8c;background:#fff;color:#114b8c;border-radius:4px;cursor:pointer;font-size:0.8rem;">Verify Email</button>';
+
         document.getElementById('account-summary').textContent = `Welcome back, ${currentUser.firstName || currentUser.email || 'valued customer'}!`;
         document.getElementById('account-details').innerHTML = `
-          <div class="account-row"><strong>Email:</strong> ${currentUser.email}</div>
-          <div class="account-row"><strong>First Name:</strong> ${currentUser.firstName || 'Not specified'}</div>
-          <div class="account-row"><strong>Last Name:</strong> ${currentUser.lastName || 'Not specified'}</div>
-          <div class="account-row"><strong>Phone:</strong> ${currentUser.phone || 'Not specified'}</div>
-          <div class="account-row"><strong>Role:</strong> ${currentUser.role || 'customer'}</div>
+          <div class="account-row"><strong>Email:</strong> ${esc(currentUser.email)} (${verifyHtml})</div>
+          <div class="account-row"><strong>First Name:</strong> ${esc(currentUser.firstName || 'Not specified')}</div>
+          <div class="account-row"><strong>Last Name:</strong> ${esc(currentUser.lastName || 'Not specified')}</div>
+          <div class="account-row"><strong>Phone:</strong> ${esc(currentUser.phone || 'Not specified')}</div>
+          <div class="account-row"><strong>Address:</strong> ${esc(addrText || 'Not specified')}</div>
+          <div class="account-row"><strong>Role:</strong> ${esc(currentUser.role || 'customer')}</div>
           <div class="account-row"><strong>Joined:</strong> ${currentUser.createdAt ? new Date(currentUser.createdAt).toLocaleDateString() : 'N/A'}</div>
         `;
       } catch (err) {
         document.getElementById('account-summary').textContent = 'There was a problem loading your account details.';
-        document.getElementById('account-details').innerHTML = `<div class="error-text">${err.message}</div>`;
+        document.getElementById('account-details').innerHTML = `<div class="error-text">${esc(err.message)}</div>`;
       }
     }
 
     document.getElementById('editProfileBtn').onclick = function() {
       if (!currentUser) return;
+      const addr = currentUser.address || {};
       document.getElementById('editFirstName').value = currentUser.firstName || '';
       document.getElementById('editLastName').value = currentUser.lastName || '';
       document.getElementById('editPhone').value = currentUser.phone || '';
+      document.getElementById('editStreet').value = addr.street || '';
+      document.getElementById('editCity').value = addr.city || '';
+      document.getElementById('editState').value = addr.state || '';
+      document.getElementById('editCountry').value = addr.country || '';
+      document.getElementById('editZipCode').value = addr.zipCode || '';
       document.getElementById('editProfileStatus').style.display = 'none';
       document.getElementById('editProfileModal').style.display = 'flex';
     };
@@ -249,7 +356,14 @@
       const payload = {
         firstName: document.getElementById('editFirstName').value.trim(),
         lastName: document.getElementById('editLastName').value.trim(),
-        phone: document.getElementById('editPhone').value.trim()
+        phone: document.getElementById('editPhone').value.trim(),
+        address: {
+          street: document.getElementById('editStreet').value.trim(),
+          city: document.getElementById('editCity').value.trim(),
+          state: document.getElementById('editState').value.trim(),
+          country: document.getElementById('editCountry').value.trim(),
+          zipCode: document.getElementById('editZipCode').value.trim()
+        }
       };
 
       try {
@@ -275,6 +389,57 @@
       } catch (err) {
         statusDiv.style.color = '#c62828';
         statusDiv.textContent = err.message || 'Error updating profile.';
+        statusDiv.style.display = 'block';
+      }
+    };
+
+    document.getElementById('changePasswordBtn').onclick = function() {
+      document.getElementById('changePasswordForm').reset();
+      document.getElementById('changePasswordStatus').style.display = 'none';
+      document.getElementById('changePasswordModal').style.display = 'flex';
+    };
+
+    document.getElementById('closePasswordModal').onclick = function() {
+      document.getElementById('changePasswordModal').style.display = 'none';
+    };
+
+    document.getElementById('changePasswordForm').onsubmit = async function(e) {
+      e.preventDefault();
+      const statusDiv = document.getElementById('changePasswordStatus');
+      statusDiv.style.display = 'none';
+
+      const currentPassword = document.getElementById('currentPassword').value;
+      const newPassword = document.getElementById('newPassword').value;
+      const confirmNewPassword = document.getElementById('confirmNewPassword').value;
+
+      if (newPassword !== confirmNewPassword) {
+        statusDiv.style.color = '#c62828';
+        statusDiv.textContent = 'New passwords do not match.';
+        statusDiv.style.display = 'block';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/change-password`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...window.ShopAida.getAuthHeaders()
+          },
+          credentials: 'include',
+          body: JSON.stringify({ currentPassword, newPassword })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || (data.details && data.details[0]?.message) || 'Failed to update password.');
+        statusDiv.style.color = '#2e7d32';
+        statusDiv.textContent = data.message || 'Password updated!';
+        statusDiv.style.display = 'block';
+        setTimeout(() => {
+          document.getElementById('changePasswordModal').style.display = 'none';
+        }, 1200);
+      } catch (err) {
+        statusDiv.style.color = '#c62828';
+        statusDiv.textContent = err.message || 'Error updating password.';
         statusDiv.style.display = 'block';
       }
     };

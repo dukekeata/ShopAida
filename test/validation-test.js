@@ -2,6 +2,9 @@ const { validationResult } = require('express-validator');
 const {
   validateRegister,
   validateLogin,
+  validateForgotPassword,
+  validateResetPassword,
+  validateChangePassword,
   validatePayPalCreateOrder,
   validateOrderCreate,
   validatePaystackInitialize,
@@ -132,9 +135,23 @@ async function assertValidation(name, validators, requestBody, shouldPass) {
   }, true);
 
   await assertValidation('Invalid Paystack initialization payload', validatePaystackInitialize, {
-    amount: 50,
+    amount: 0,
     currency: 'NGN'
   }, false);
+
+  await assertValidation('Valid forgot password payload', validateForgotPassword, {
+    email: 'user@example.com'
+  }, true);
+
+  await assertValidation('Valid reset password payload', validateResetPassword, {
+    token: 'abc123',
+    password: 'SecurePass123!'
+  }, true);
+
+  await assertValidation('Valid change password payload', validateChangePassword, {
+    currentPassword: 'OldPass123!',
+    newPassword: 'NewPass123!'
+  }, true);
 
   await assertValidation('Valid order status update', validateOrderStatusUpdate, {
     status: 'shipped'

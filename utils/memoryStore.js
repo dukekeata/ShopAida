@@ -1,16 +1,22 @@
 // utils/memoryStore.js - In-memory storage for development without MongoDB
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 class MemoryStore {
   constructor() {
     this.users = new Map();
     this.orders = new Map();
+    this.products = new Map();
+    this.newsletter = new Set();
     this.loginAttempts = new Map();
     this.enabled = process.env.ALLOW_NO_DB === 'true' && process.env.NODE_ENV === 'development';
   }
 
   isEnabled() {
-    return true;
+    if (mongoose.connection.readyState === 1) {
+      return false;
+    }
+    return this.enabled || process.env.NODE_ENV !== 'production';
   }
 
   // User operations

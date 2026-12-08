@@ -5,6 +5,13 @@ const ShopAida = (function() {
       : (window.location.port === '5500' ? `${window.location.protocol}//${window.location.hostname}:3000` : '')
   );
 
+  function getRootPath() {
+    const p = window.location.pathname || '';
+    if (/\/category\/[^/]+\/[^/]+/.test(p)) return '../../';
+    if (p.includes('/category/') || p.includes('/product/')) return '../';
+    return './';
+  }
+
   function getCurrentUser() {
     try {
       return JSON.parse(localStorage.getItem('user') || 'null');
@@ -26,25 +33,33 @@ const ShopAida = (function() {
     }).format(Number(amount));
   }
 
-  function signOut(event) {
+  async function signOut(event) {
     if (event) event.preventDefault();
+    try {
+      await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'include' });
+    } catch (e) { /* ignore network errors during sign out */ }
     localStorage.removeItem('user');
     localStorage.removeItem('authToken');
     localStorage.removeItem('afterLoginRedirect');
-    window.location.href = 'login.html';
+    window.location.href = getRootPath() + 'login.html';
   }
 
   function updateAuthNav() {
     const user = getCurrentUser();
+    const root = getRootPath();
     const authLink = document.getElementById('auth-link');
     const authText = document.getElementById('auth-text');
     const profileLink = document.getElementById('profile-link');
+
+    if (profileLink) {
+      profileLink.href = root + 'profile.html';
+    }
 
     if (user) {
       if (authText) authText.textContent = 'Sign Out';
       if (authLink) {
         authLink.href = '#';
-        authLink.addEventListener('click', signOut);
+        authLink.onclick = signOut;
       }
       if (profileLink) {
         profileLink.style.display = 'inline-flex';
@@ -52,7 +67,7 @@ const ShopAida = (function() {
     } else {
       if (authText) authText.textContent = 'Login';
       if (authLink) {
-        authLink.href = 'login.html';
+        authLink.href = root + 'login.html';
         authLink.onclick = null;
       }
       if (profileLink) {
@@ -67,6 +82,7 @@ const ShopAida = (function() {
     const user = getCurrentUser();
     const nav = document.querySelector('.navbar-links');
     if (!nav) return;
+    const root = getRootPath();
 
     let adminLink = document.getElementById('admin-link');
     if (user?.role === 'admin') {
@@ -78,7 +94,7 @@ const ShopAida = (function() {
         const authLink = document.getElementById('auth-link');
         nav.insertBefore(adminLink, authLink || null);
       }
-      adminLink.href = 'admin.html';
+      adminLink.href = root + 'admin.html';
       adminLink.style.display = 'inline-flex';
     } else if (adminLink) {
       adminLink.style.display = 'none';
@@ -88,7 +104,7 @@ const ShopAida = (function() {
   function requireLogin(redirectPath = window.location.pathname) {
     if (!getCurrentUser()) {
       localStorage.setItem('afterLoginRedirect', redirectPath);
-      window.location.href = 'login.html';
+      window.location.href = getRootPath() + 'login.html';
       return false;
     }
     return true;
@@ -98,6 +114,7 @@ const ShopAida = (function() {
 
   return {
     API_BASE,
+    getRootPath,
     getCurrentUser,
     getAuthHeaders,
     formatCurrency,

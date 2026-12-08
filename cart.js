@@ -2,6 +2,10 @@
 // Load cart from localStorage and display items with images and prices
 const API_BASE = (window.ShopAida && window.ShopAida.API_BASE !== undefined) ? window.ShopAida.API_BASE : '';
 
+function escHtml(str) {
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function renderCart() {
   let cart = [];
   try {
@@ -13,6 +17,8 @@ function renderCart() {
   if (cart.length === 0) {
     cartDiv.innerHTML = '<em>No items in cart.</em>';
     totalDiv.textContent = '';
+    const checkoutBtn = document.getElementById('checkoutBtn');
+    if (checkoutBtn) checkoutBtn.disabled = true;
     updateCartIcon();
     return;
   }
@@ -21,14 +27,17 @@ function renderCart() {
     total += item.price * item.qty;
     const div = document.createElement('div');
     div.className = 'cart-item';
+    const safeImg = escHtml(item.image || './images/placeholder.svg');
+    const safeName = escHtml(item.name);
+    const safeId = escHtml(item.id);
     div.innerHTML = `
-      <img src="${item.image}" alt="${item.name}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;margin-right:12px;" onerror="this.onerror=null;this.src='./images/placeholder.svg';" />
-      <span style="font-weight:500;">${item.name}</span>
+      <img src="${safeImg}" alt="${safeName}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;margin-right:12px;" onerror="this.onerror=null;this.src='./images/placeholder.svg';" />
+      <span style="font-weight:500;">${safeName}</span>
       <span style="margin-left:12px;">
         ${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(item.price * item.qty) : '₦' + (item.price * item.qty).toLocaleString()}
       </span>
-      <input type="number" min="1" value="${item.qty}" style="width:48px;margin-left:12px;" onchange="updateQty('${item.id}', this.value)" />
-      <button onclick="removeFromCart('${item.id}')" style="margin-left:10px;background:#e53935;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;">Remove</button>
+      <input type="number" min="1" value="${Number(item.qty) || 1}" style="width:48px;margin-left:12px;" onchange="updateQty('${safeId}', this.value)" />
+      <button onclick="removeFromCart('${safeId}')" style="margin-left:10px;background:#e53935;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;">Remove</button>
     `;
     cartDiv.appendChild(div);
   });
@@ -97,13 +106,35 @@ function getShippingAddress() {
 
 function validateShippingAddress(address) {
   if (!address.firstName) return 'Please enter a first name.';
-  if (!address.phone) return 'Please enter a phone number.';
-  if (!address.street) return 'Please enter a street address.';
+  if (address.lastName && address.lastName.length < 2) return 'Last name must be at least 2 characters.';
+  if (!address.phone || !/^[\d\s+()-]{10,20}$/.test(address.phone)) return 'Please enter a valid phone number (10-20 characters).';
+  if (!address.street || address.street.length < 5) return 'Please enter a street address (at least 5 characters).';
   if (!address.city) return 'Please enter a city.';
   if (!address.state) return 'Please enter a state or region.';
   if (!address.country) return 'Please enter a country.';
   if (!address.zipCode) return 'Please enter a ZIP or postal code.';
   return '';
+}
+
+function prefillShippingFromProfile() {
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!user) return;
+    const setIfEmpty = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && !el.value && val) el.value = val;
+    };
+    setIfEmpty('shipFirst', user.firstName);
+    setIfEmpty('shipLast', user.lastName);
+    setIfEmpty('shipPhone', user.phone);
+    if (user.address) {
+      setIfEmpty('shipStreet', user.address.street);
+      setIfEmpty('shipCity', user.address.city);
+      setIfEmpty('shipState', user.address.state);
+      setIfEmpty('shipCountry', user.address.country);
+      setIfEmpty('shipZip', user.address.zipCode);
+    }
+  } catch (e) { /* ignore */ }
 }
 
 function showCheckoutStatus(message, isError = false) {
@@ -186,15 +217,30 @@ async function initCheckout() {
   const paymentMessage = document.getElementById('payment-message');
   if (!checkoutBtn || !paymentSection) return;
 
-  checkoutBtn.addEventListener('click', (e) => {
+  checkoutBtn.addEventListener('click', async (e) => {
     e.preventDefault();
-    console.log('checkout clicked');
     const user = localStorage.getItem('user');
     if (!user) {
-      // User not logged in — redirect to login and remember to come back to cart
       localStorage.setItem('afterLoginRedirect', 'cart.html');
       window.location.href = 'login.html';
       return;
+    }
+
+    prefillShippingFromProfile();
+
+    try {
+      const cfgRes = await fetch(`${API_BASE}/api/payments/config`);
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg.stripePublicKey) window.STRIPE_PUBLIC_KEY = cfg.stripePublicKey;
+        if (cfg.paystackPublicKey) window.PAYSTACK_PUBLIC_KEY = cfg.paystackPublicKey;
+        if (cfg.currency) window.PAYSTACK_CURRENCY = cfg.currency;
+        if (cfg.paypalEnabled && cfg.paypalClientId) {
+          window.PAYPAL_CLIENT_ID = cfg.paypalClientId;
+        }
+      }
+    } catch (err) {
+      console.warn('Could not fetch payment config:', err.message);
     }
 
     showCheckoutStatus('Please enter your shipping details and select a payment option.', false);
@@ -211,34 +257,25 @@ async function initCheckout() {
     paymentMessage.textContent = msg;
   }
 
-  // Render PayPal Buttons (idempotent)
+  // Render PayPal Buttons (only when configured)
   function renderPayPalButtons() {
+    const paypalPanel = document.getElementById('paypal-panel');
     const container = document.getElementById('paypal-button-container');
-    if (container && container.children.length > 0) return; // already rendered
+    if (!container) return;
+    if (container.children.length > 0) return;
+
     if (!window.paypal) {
-      // PayPal SDK isn't available yet — try to wait for it if the script tag exists
-      const sdkScript = document.querySelector('script[src*="paypal.com/sdk"]');
-      if (sdkScript) {
-        showMessage('Loading PayPal...', true);
-        const onLoad = function() {
-          sdkScript.removeEventListener('load', onLoad);
-          showMessage('', false);
-          renderPayPalButtons();
-        };
-        // If the script already finished loading, trigger immediately
-        if (sdkScript.readyState === 'complete' || sdkScript.getAttribute('data-loaded') === 'true') {
-          showMessage('', false);
-          // small delay to ensure window.paypal is available
-          setTimeout(renderPayPalButtons, 50);
-        } else {
-          sdkScript.addEventListener('load', onLoad);
-        }
-        return;
+      if (window.PAYPAL_CLIENT_ID) {
+        if (paypalPanel) paypalPanel.style.display = 'block';
+        const script = document.createElement('script');
+        script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(window.PAYPAL_CLIENT_ID)}&currency=USD`;
+        script.onload = () => renderPayPalButtons();
+        document.head.appendChild(script);
       }
-      console.warn('PayPal SDK not loaded');
-      showMessage('PayPal SDK not loaded. Please try again later.', true);
       return;
     }
+
+    if (paypalPanel) paypalPanel.style.display = 'block';
     window.paypal.Buttons({
       onClick: function(data, actions) {
         const shippingAddress = getShippingAddress();
@@ -259,11 +296,11 @@ async function initCheckout() {
               ...getAuthHeaders()
             },
             credentials: 'include',
-            body: JSON.stringify({ amount, items: getCartItems() })
+            body: JSON.stringify({ amount, currency: 'USD', items: getCartItems() })
           });
           const data = await res.json();
           if (data && data.id) return data.id;
-          throw new Error('Failed to create order');
+          throw new Error(data.error || 'Failed to create order');
         } catch (err) {
           showMessage('Error creating order: ' + err.message, true);
           throw err;
@@ -272,6 +309,7 @@ async function initCheckout() {
       onApprove: async function(data) {
         showMessage('Capturing payment...');
         try {
+          const shippingAddress = getShippingAddress();
           const res = await fetch(`${API_BASE}/api/payments/paypal/capture-order`, {
             method: 'POST',
             headers: {
@@ -279,14 +317,13 @@ async function initCheckout() {
               ...getAuthHeaders()
             },
             credentials: 'include',
-            body: JSON.stringify({ orderID: data.orderID, amount: getCartTotal(), items: getCartItems() })
+            body: JSON.stringify({ orderID: data.orderID, amount: getCartTotal(), items: getCartItems(), shippingAddress })
           });
           const capture = await res.json();
-          if (capture && !capture.error) {
+          if (res.ok && capture && !capture.error) {
             const amount = getCartTotal();
-            const shippingAddress = getShippingAddress();
             try {
-              const order = await createOrder('paypal', data.orderID, shippingAddress);
+              const order = capture.order || await createOrder('paypal', data.orderID, shippingAddress);
               showMessage('Payment successful! Your order has been recorded.', false);
               clearCart();
               setTimeout(() => {
@@ -389,8 +426,8 @@ async function initCheckout() {
           },
           credentials: 'include',
           body: JSON.stringify({
-            amount: Math.round(total * 100),
-            currency: 'usd',
+            amount: total,
+            currency: 'NGN',
             items: getCartItems()
           })
         });
@@ -463,7 +500,7 @@ async function initCheckout() {
       const publicKey = window.PAYSTACK_PUBLIC_KEY || '';
       const currency = window.PAYSTACK_CURRENCY || 'NGN';
       if (!publicKey) {
-        if (msg) msg.textContent = 'Enter your Paystack public key to enable payments.';
+        if (msg) msg.textContent = 'Paystack is not configured on this store yet.';
         return;
       }
       if (!window.PaystackPop) {
@@ -501,10 +538,11 @@ async function initCheckout() {
           },
           credentials: 'include',
           body: JSON.stringify({
-            amount: Math.round(total * 100),
+            amount: total,
             currency,
             metadata: {
               items: getCartItems(),
+              shippingAddress,
               cartTotal: total.toFixed(2)
             }
           })

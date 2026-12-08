@@ -1,8 +1,10 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
 const axios = require('axios');
+const mongoose = require('mongoose');
 const Stripe = require('stripe');
 const Order = require('../models/Order');
+const User = require('../models/User');
+const memoryStore = require('../utils/memoryStore');
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { sanitizationMiddleware, sanitizeNumber, sanitizeQuery } = require('../utils/sanitizer');
 const {
@@ -13,17 +15,16 @@ const {
   validateStripeCreatePaymentIntent
 } = require('../middleware/validateRequest');
 const { sendOrderConfirmation } = require('../utils/email');
-const User = require('../models/User');
 
 const router = express.Router();
 
 // Apply sanitization to all routes
 router.use(sanitizationMiddleware);
 
-const paymentLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 3
-});
+function isConfigured(val, placeholders = ['your-', 'sb-clientid', 'sb-secret']) {
+  if (!val || typeof val !== 'string') return false;
+  return !placeholders.some(p => val.startsWith(p));
+}
 
 const PAYPAL_CLIENT_ID = process.env.PAYPAL_CLIENT_ID || '';
 const PAYPAL_SECRET = process.env.PAYPAL_SECRET || '';
@@ -31,11 +32,85 @@ const PAYPAL_ENV = process.env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox';
 const PAYPAL_BASE = PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
-const stripe = Stripe(process.env.STRIPE_SECRET_KEY || '');
+const PAYSTACK_PUBLIC_KEY = process.env.PAYSTACK_PUBLIC_KEY || '';
+const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
+const STRIPE_PUBLIC_KEY = process.env.STRIPE_PUBLIC_KEY || '';
+const stripe = isConfigured(STRIPE_SECRET_KEY) ? Stripe(STRIPE_SECRET_KEY) : null;
+
+async function recordIdempotentPaidOrder({ userId, items, totalAmount, currency, paymentMethod, paymentReference, shippingAddress, metadata, message }) {
+  const useMemoryStore = mongoose.connection.readyState !== 1 && memoryStore.isEnabled();
+  if (useMemoryStore) {
+    for (const existing of memoryStore.orders.values()) {
+      if (existing.paymentReference === paymentReference) {
+        return existing;
+      }
+    }
+    return memoryStore.createOrder({
+      userId,
+      items: items || [],
+      totalAmount,
+      currency: currency || 'NGN',
+      paymentMethod,
+      paymentReference,
+      status: 'completed',
+      completedAt: new Date(),
+      shippingAddress: shippingAddress || {},
+      metadata: metadata || {},
+      events: [{ status: 'Order Placed', message, timestamp: new Date() }]
+    });
+  }
+
+  let order = await Order.findOne({ paymentReference });
+  if (order) {
+    if (shippingAddress && (!order.shippingAddress || !order.shippingAddress.street)) {
+      order.shippingAddress = shippingAddress;
+      await order.save();
+    }
+    return order;
+  }
+
+  order = new Order({
+    userId,
+    items: items || [],
+    totalAmount,
+    currency: currency || 'NGN',
+    paymentMethod,
+    paymentReference,
+    status: 'completed',
+    completedAt: new Date(),
+    shippingAddress: shippingAddress || {},
+    metadata: metadata || {},
+    events: [{ status: 'Order Placed', message }]
+  });
+  await order.save();
+
+  if (userId) {
+    const user = await User.findById(userId);
+    if (user && user.email) {
+      await sendOrderConfirmation(user.email, order);
+    }
+  }
+  return order;
+}
+
+// Public payment gateway configuration (never expose secret keys)
+router.get('/config', (req, res) => {
+  res.json({
+    currency: 'NGN',
+    stripeEnabled: isConfigured(STRIPE_SECRET_KEY),
+    stripePublicKey: isConfigured(STRIPE_PUBLIC_KEY) ? STRIPE_PUBLIC_KEY : '',
+    paystackEnabled: isConfigured(PAYSTACK_SECRET_KEY) && isConfigured(PAYSTACK_PUBLIC_KEY),
+    paystackPublicKey: isConfigured(PAYSTACK_PUBLIC_KEY) ? PAYSTACK_PUBLIC_KEY : '',
+    paypalEnabled: isConfigured(PAYPAL_CLIENT_ID) && isConfigured(PAYPAL_SECRET),
+    paypalClientId: isConfigured(PAYPAL_CLIENT_ID) ? PAYPAL_CLIENT_ID : ''
+  });
+});
 
 async function getPayPalAccessToken() {
-  if (!PAYPAL_CLIENT_ID || !PAYPAL_SECRET) {
-    throw new Error('Missing PayPal credentials');
+  if (!isConfigured(PAYPAL_CLIENT_ID) || !isConfigured(PAYPAL_SECRET)) {
+    const err = new Error('PayPal is not configured');
+    err.status = 500;
+    throw err;
   }
 
   const params = new URLSearchParams();
@@ -50,9 +125,9 @@ async function getPayPalAccessToken() {
 }
 
 // PayPal create order
-router.post('/paypal/create-order', authMiddleware, paymentLimiter, validatePayPalCreateOrder, async (req, res, next) => {
+router.post('/paypal/create-order', authMiddleware, validatePayPalCreateOrder, async (req, res, next) => {
   try {
-    const { amount, currency = 'NGN' } = req.body;
+    const { amount, currency = 'USD' } = req.body;
     const sanitizedAmount = sanitizeNumber(amount);
 
     const accessToken = await getPayPalAccessToken();
@@ -79,9 +154,9 @@ router.post('/paypal/create-order', authMiddleware, paymentLimiter, validatePayP
 });
 
 // PayPal capture order
-router.post('/paypal/capture-order', authMiddleware, paymentLimiter, validatePayPalCaptureOrder, async (req, res, next) => {
+router.post('/paypal/capture-order', authMiddleware, validatePayPalCaptureOrder, async (req, res, next) => {
   try {
-    const { orderID, amount, items = [] } = req.body;
+    const { orderID, amount, items = [], shippingAddress } = req.body;
     const sanitizedOrderID = sanitizeQuery(orderID);
 
     const accessToken = await getPayPalAccessToken();
@@ -96,40 +171,37 @@ router.post('/paypal/capture-order', authMiddleware, paymentLimiter, validatePay
       }
     );
 
+    let order = null;
     if (resp.data.status === 'COMPLETED') {
-      const order = new Order({
+      const capturedValue = resp.data?.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value;
+      const capturedCurrency = resp.data?.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.currency_code || 'USD';
+      order = await recordIdempotentPaidOrder({
         userId: req.user.userId,
         items,
-        totalAmount: amount,
+        totalAmount: amount || Number(capturedValue) || 0,
+        currency: capturedCurrency,
         paymentMethod: 'paypal',
         paymentReference: sanitizedOrderID,
-        status: 'completed',
-        completedAt: new Date(),
-        events: [{ status: 'Order Placed', message: 'Payment successful via PayPal. Order confirmed.' }]
+        shippingAddress,
+        message: 'Payment successful via PayPal. Order confirmed.'
       });
-      await order.save();
-      
-      const user = await User.findById(req.user.userId);
-      if (user && user.email) {
-        await sendOrderConfirmation(user.email, order);
-      }
     }
 
-    res.json(resp.data);
+    res.json({ ...resp.data, order });
   } catch (err) {
     next(err);
   }
 });
 
 // Paystack initialize
-router.post('/paystack/initialize', authMiddleware, paymentLimiter, validatePaystackInitialize, async (req, res, next) => {
+router.post('/paystack/initialize', authMiddleware, validatePaystackInitialize, async (req, res, next) => {
   try {
-    if (!PAYSTACK_SECRET_KEY) {
+    if (!isConfigured(PAYSTACK_SECRET_KEY)) {
       return res.status(500).json({ error: 'Paystack not configured' });
     }
 
     const { amount, currency = 'NGN', metadata } = req.body;
-    const sanitizedAmount = sanitizeNumber(amount) * 100; // Paystack expects amount in kobo
+    const sanitizedAmount = Math.round(sanitizeNumber(amount) * 100); // Paystack expects amount in kobo
 
     const resp = await axios.post(
       'https://api.paystack.co/transaction/initialize',
@@ -155,7 +227,7 @@ router.post('/paystack/initialize', authMiddleware, paymentLimiter, validatePays
 // Paystack verify
 router.get('/paystack/verify/:reference', authMiddleware, validatePaystackVerify, async (req, res, next) => {
   try {
-    if (!PAYSTACK_SECRET_KEY) {
+    if (!isConfigured(PAYSTACK_SECRET_KEY)) {
       return res.status(500).json({ error: 'Paystack not configured' });
     }
 
@@ -165,28 +237,22 @@ router.get('/paystack/verify/:reference', authMiddleware, validatePaystackVerify
       { headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` } }
     );
 
-    if (resp.data.data.status === 'success') {
-      const order = new Order({
+    let order = null;
+    if (resp.data?.data?.status === 'success') {
+      order = await recordIdempotentPaidOrder({
         userId: req.user.userId,
         items: resp.data.data.metadata?.items || [],
         totalAmount: resp.data.data.amount / 100,
-        currency: resp.data.data.currency,
+        currency: resp.data.data.currency || 'NGN',
         paymentMethod: 'paystack',
         paymentReference: reference,
-        status: 'completed',
-        completedAt: new Date(),
+        shippingAddress: resp.data.data.metadata?.shippingAddress,
         metadata: resp.data.data.metadata,
-        events: [{ status: 'Order Placed', message: 'Payment successful via Paystack. Order confirmed.' }]
+        message: 'Payment successful via Paystack. Order confirmed.'
       });
-      await order.save();
-      
-      const user = await User.findById(req.user.userId);
-      if (user && user.email) {
-        await sendOrderConfirmation(user.email, order);
-      }
     }
 
-    res.json(resp.data);
+    res.json({ ...resp.data, order });
   } catch (err) {
     next(err);
   }
@@ -196,22 +262,22 @@ router.get('/paystack/verify/:reference', authMiddleware, validatePaystackVerify
 router.post(
   '/stripe/create-payment-intent',
   authMiddleware,
-  paymentLimiter,
   validateStripeCreatePaymentIntent,
   async (req, res, next) => {
     try {
-      if (!process.env.STRIPE_SECRET_KEY) {
+      if (!stripe) {
         return res.status(500).json({ error: 'Stripe is not configured' });
       }
 
       const { amount, currency = 'NGN', items = [] } = req.body;
+      const minorAmount = Math.round(sanitizeNumber(amount) * 100);
 
       const paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(parseFloat(amount) * 100),
-        currency,
+        amount: minorAmount,
+        currency: String(currency).toLowerCase(),
         metadata: {
-          userId: req.user.userId,
-          items: JSON.stringify(items)
+          userId: String(req.user.userId),
+          items: JSON.stringify(items).slice(0, 490)
         }
       });
 
@@ -225,6 +291,10 @@ router.post(
 // Stripe webhook endpoint
 router.post('/stripe/webhook', async (req, res, next) => {
   try {
+    if (!stripe) {
+      return res.status(500).json({ error: 'Stripe is not configured' });
+    }
+
     const signature = req.headers['stripe-signature'];
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -242,29 +312,23 @@ router.post('/stripe/webhook', async (req, res, next) => {
     if (event.type === 'payment_intent.succeeded') {
       const paymentIntent = event.data.object;
       const metadata = paymentIntent.metadata || {};
-      const items = metadata.items ? JSON.parse(metadata.items) : [];
+      let items = [];
+      try {
+        items = metadata.items ? JSON.parse(metadata.items) : [];
+      } catch (e) {
+        items = [];
+      }
 
-      const order = new Order({
+      await recordIdempotentPaidOrder({
         userId: metadata.userId || null,
         items,
         totalAmount: paymentIntent.amount_received / 100,
-        currency: paymentIntent.currency.toUpperCase(),
+        currency: (paymentIntent.currency || 'ngn').toUpperCase(),
         paymentMethod: 'stripe',
         paymentReference: paymentIntent.id,
-        status: 'completed',
-        completedAt: new Date(),
         metadata,
-        events: [{ status: 'Order Placed', message: 'Payment successful via Stripe. Order confirmed.' }]
+        message: 'Payment successful via Stripe. Order confirmed.'
       });
-
-      await order.save();
-      
-      if (metadata.userId) {
-        const user = await User.findById(metadata.userId);
-        if (user && user.email) {
-          await sendOrderConfirmation(user.email, order);
-        }
-      }
     }
 
     res.json({ received: true });
