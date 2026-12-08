@@ -2069,6 +2069,30 @@ footer {
   gap: 60px;
 }
 
+@media (max-width: 900px) {
+  .footer-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px;
+    padding: 0 24px;
+  }
+}
+
+@media (max-width: 600px) {
+  footer {
+    padding-top: 48px;
+  }
+
+  .footer-container {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 0 20px;
+  }
+
+  .newsletter-form input {
+    min-width: 0;
+  }
+}
+
 .footer-brand .logo-mark {
   height: 50px;
   filter: brightness(0) invert(1); /* Make logo white for dark background */

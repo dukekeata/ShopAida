@@ -211,6 +211,26 @@ function updateCartIcon(shouldPulse = false) {
   }
 }
 
+function configurePaymentOptions(config = {}) {
+  const stripeAvailable = Boolean(config.stripeEnabled && config.stripePublicKey);
+  const paystackAvailable = Boolean(config.paystackEnabled && config.paystackPublicKey);
+  const paypalAvailable = Boolean(config.paypalEnabled && config.paypalClientId);
+
+  window.STRIPE_PUBLIC_KEY = stripeAvailable ? config.stripePublicKey : '';
+  window.PAYSTACK_PUBLIC_KEY = paystackAvailable ? config.paystackPublicKey : '';
+  window.PAYSTACK_CURRENCY = config.currency || 'NGN';
+  window.PAYPAL_CLIENT_ID = paypalAvailable ? config.paypalClientId : '';
+
+  const stripePanel = document.getElementById('stripe-panel');
+  const paystackPanel = document.getElementById('paystack-panel');
+  const paypalPanel = document.getElementById('paypal-panel');
+  if (stripePanel) stripePanel.style.display = stripeAvailable ? '' : 'none';
+  if (paystackPanel) paystackPanel.style.display = paystackAvailable ? '' : 'none';
+  if (paypalPanel) paypalPanel.style.display = paypalAvailable ? '' : 'none';
+
+  return stripeAvailable || paystackAvailable || paypalAvailable;
+}
+
 async function initCheckout() {
   const checkoutBtn = document.getElementById('checkoutBtn');
   const paymentSection = document.getElementById('payment');
@@ -228,22 +248,22 @@ async function initCheckout() {
 
     prefillShippingFromProfile();
 
+    let hasPaymentMethod = false;
     try {
       const cfgRes = await fetch(`${API_BASE}/api/payments/config`);
-      if (cfgRes.ok) {
-        const cfg = await cfgRes.json();
-        if (cfg.stripePublicKey) window.STRIPE_PUBLIC_KEY = cfg.stripePublicKey;
-        if (cfg.paystackPublicKey) window.PAYSTACK_PUBLIC_KEY = cfg.paystackPublicKey;
-        if (cfg.currency) window.PAYSTACK_CURRENCY = cfg.currency;
-        if (cfg.paypalEnabled && cfg.paypalClientId) {
-          window.PAYPAL_CLIENT_ID = cfg.paypalClientId;
-        }
-      }
+      if (!cfgRes.ok) throw new Error('Payment configuration request failed.');
+      hasPaymentMethod = configurePaymentOptions(await cfgRes.json());
     } catch (err) {
       console.warn('Could not fetch payment config:', err.message);
+      configurePaymentOptions();
     }
 
-    showCheckoutStatus('Please enter your shipping details and select a payment option.', false);
+    showCheckoutStatus(
+      hasPaymentMethod
+        ? 'Please enter your shipping details and select a payment option.'
+        : 'Online payments are currently unavailable. Please contact the store for assistance.',
+      !hasPaymentMethod
+    );
     paymentSection.style.display = 'block';
     checkoutBtn.style.display = 'none';
     renderStripePayment();

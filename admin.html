@@ -549,7 +549,7 @@
         const row = document.createElement('tr');
         row.innerHTML = `
           <td>${esc(attempt.email || 'Unknown')}</td>
-          <td>${createStatusChip(attempt.success)}</td>
+          <td>${createStatusChip(attempt.success ? 'Success' : 'Failed')}</td>
           <td>${esc(attempt.ip || 'N/A')}</td>
           <td>${esc(attempt.userAgent || 'Unknown')}</td>
           <td>${esc(formatDate(attempt.timestamp))}</td>

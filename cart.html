@@ -43,7 +43,7 @@
         </div>
       </form>
       <div id="payment-message" class="payment-message">Processing payment...</div>
-      <div class="payment-panel stripe-panel" style="margin-bottom: 24px;">
+      <div class="payment-panel stripe-panel" id="stripe-panel" style="margin-bottom: 24px;">
         <div class="payment-title"><i class="fab fa-cc-stripe" style="color: #635bff; margin-right: 8px;"></i> Credit Card (Stripe)</div>
         <div class="payment-subtitle">Secure encrypted checkout using Stripe Elements.</div>
         <div class="stripe-form" style="margin-top: 16px;">
@@ -53,7 +53,7 @@
         <div id="stripe-message" class="paystack-message" style="margin-top: 12px;"></div>
       </div>
       
-      <div class="payment-panel" style="margin-bottom: 24px;">
+      <div class="payment-panel" id="paystack-panel" style="margin-bottom: 24px;">
         <div class="payment-title">Paystack (Cards, Bank Transfer, Debit)</div>
         <div class="payment-subtitle">Supports Visa/Mastercard, bank transfer, and local debit.</div>
         <button id="paystackBtn" class="primary-btn" type="button" style="margin-top: 16px;">Pay with Paystack</button>
@@ -83,7 +83,7 @@
     // Default public payment config (overridden dynamically from /api/payments/config when available)
     window.PAYSTACK_PUBLIC_KEY = "";
     window.PAYSTACK_CURRENCY = "NGN";
-    window.STRIPE_PUBLIC_KEY = "pk_test_51TNg9qDh6rNujlqzn83ysbxYVAImgL4mMu1fNJeQSYoRIPta1u2dA4AhmOHgHUPUrObw1kuTCXQmVqAR7qO5IdWp00ZKEGf0R8";
+    window.STRIPE_PUBLIC_KEY = "";
   </script>
   <script src="shared.js"></script>
   <!-- Load Stripe & Paystack SDKs before cart.js -->
