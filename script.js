@@ -259,7 +259,7 @@ function createProductCard(product) {
       <div class="product-sub">${safeSub}</div>
       <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
       <div class="product-actions">
-        <button class="add-btn" onclick="addToCart('${safeId}')">Add</button>
+        <button class="add-btn" data-product-id="${safeId}">Add</button>
         <a class="view-btn" href="${productUrl}">View</a>
       </div>
     `;
@@ -374,7 +374,7 @@ function buildCarousel(items, opts = {}) {
         <div class="product-sub">${escapeHtml(product.category || '')}</div>
         <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
         <div class="product-actions">
-          <button class="add-btn" onclick="addToCart('${escapeHtml(product.id)}')">Add</button>
+          <button class="add-btn" data-product-id="${escapeHtml(product.id)}">Add</button>
           <a class="view-btn" href="${productUrl}">View</a>
         </div>
       </div>
@@ -498,61 +498,81 @@ function renderHomeCarousels() {
 }
 
 // Add product to cart (robust across product pages where `products` may not be loaded)
-function addToCart(id) {
-  // Try to find product metadata in the loaded products array
-  let itemData = (Array.isArray(products) && products.find(p => String(p.id) === String(id))) || null;
-
-  // Fallback: product page may expose its product data on window.__product
-  if (!itemData && window.__product && String(window.__product.id) === String(id)) {
-    itemData = window.__product;
-  }
-
-  // Fallback: read product data from DOM on product pages
-  if (!itemData) {
-    try {
-      const nameEl = document.querySelector('main h1');
-      const priceEl = document.querySelector('main [style*="font-weight:700"]');
-      const imgEl = document.querySelector('main img');
-      const name = nameEl ? nameEl.textContent.trim() : 'Product';
-      const priceText = priceEl ? priceEl.textContent.replace(/[^0-9.]/g, '') : '0';
-      const price = parseFloat(priceText) || 0;
-      const image = imgEl ? imgEl.src : '';
-      itemData = { id, name, price, image };
-    } catch (e) {
-      itemData = { id, name: 'Product', price: 0, image: '' };
+function addToCart(id, button) {
+  try {
+    let itemData = (Array.isArray(products) && products.find(p => String(p.id) === String(id))) || null;
+    if (!itemData && window.__product && String(window.__product.id) === String(id)) {
+      itemData = window.__product;
     }
-  }
 
-  const cartItem = cart.find(c => String(c.id) === String(id));
-  if (cartItem) {
-    cartItem.qty += 1;
-  } else {
-    cart.push({
-      id: itemData.id,
-      name: itemData.name,
-      price: Number(itemData.price) || 0,
-      image: itemData.image || '',
-      qty: 1
-    });
+    if (!itemData) {
+      const name = document.querySelector('main h1')?.textContent.trim();
+      const priceText = document.querySelector('main [style*="font-weight:700"]')?.textContent.replace(/[^0-9.]/g, '');
+      const image = document.querySelector('main img')?.src || '';
+      itemData = { id, name, price: Number(priceText), image };
+    }
+
+    if (!id || !itemData.name || !Number.isFinite(Number(itemData.price)) || Number(itemData.price) <= 0) {
+      throw new Error('Product details are unavailable. Please refresh and try again.');
+    }
+
+    const storedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+    if (!Array.isArray(storedCart)) throw new Error('Your cart could not be read. Please refresh and try again.');
+    const cartItem = storedCart.find(item => String(item.id) === String(id));
+    if (cartItem) {
+      cartItem.qty = (Number(cartItem.qty) || 0) + 1;
+    } else {
+      storedCart.push({
+        id: itemData.id,
+        name: itemData.name,
+        price: Number(itemData.price),
+        image: itemData.image || '',
+        qty: 1
+      });
+    }
+
+    localStorage.setItem('cart', JSON.stringify(storedCart));
+    cart = storedCart;
+    updateCartIcon(true);
+    showCartConfirm('Added to cart!');
+    if (button) showButtonFeedback(button, 'Added');
+    return true;
+  } catch (error) {
+    console.error('Could not add product to cart:', error);
+    showCartConfirm(error.message || 'Could not add item to cart. Please try again.', true);
+    if (button) showButtonFeedback(button, 'Try again');
+    return false;
   }
-  localStorage.setItem('cart', JSON.stringify(cart));
-  updateCartIcon(true);
-  showCartConfirm();
 }
 
-function showCartConfirm() {
+function showButtonFeedback(button, message) {
+  const originalText = button.dataset.originalText || button.textContent;
+  button.dataset.originalText = originalText;
+  button.textContent = message;
+  button.disabled = true;
+  setTimeout(() => {
+    button.textContent = originalText;
+    button.disabled = false;
+  }, 1400);
+}
+
+function showCartConfirm(message, isError = false) {
   let confirmDiv = document.getElementById('cart-confirm');
   if (!confirmDiv) {
     confirmDiv = document.createElement('div');
     confirmDiv.id = 'cart-confirm';
-    confirmDiv.textContent = 'Added to cart!';
+    confirmDiv.setAttribute('role', 'status');
+    confirmDiv.setAttribute('aria-live', 'polite');
     confirmDiv.style.cssText = 'display:block;position:fixed;top:24px;right:24px;background:var(--primary);color:#fff;padding:12px 24px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.12);z-index:999;font-size:1.05em;';
     document.body.appendChild(confirmDiv);
-    setTimeout(() => { try { confirmDiv.remove(); } catch (e) { console.warn(e); } }, 1500);
-    return;
   }
+  confirmDiv.textContent = message;
+  confirmDiv.style.background = isError ? 'var(--danger)' : 'var(--primary)';
   confirmDiv.style.display = 'block';
-  setTimeout(() => { confirmDiv.style.display = 'none'; }, 1500);
+  confirmDiv.setAttribute('role', isError ? 'alert' : 'status');
+  confirmDiv.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+  clearTimeout(confirmDiv.hideTimer);
+  confirmDiv.hideTimer = setTimeout(() => { confirmDiv.style.display = 'none'; }, 1800);
 }
 
 
@@ -580,7 +600,7 @@ function renderCart() {
     div.innerHTML = `
       <img src="${getRootPath()}${item.image}" alt="${item.name}" class="product-img-frame" style="width:60px;height:60px;object-fit:cover;border-radius:8px;margin-right:12px;" />
       <span>${item.name} x${item.qty}</span>
-      <span>${window.ShopAida.formatCurrency(item.price * item.qty)} <button class="remove-btn" onclick="removeFromCart('${item.id}')">Remove</button></span>
+      <span>${window.ShopAida.formatCurrency(item.price * item.qty)} <button class="remove-btn" data-remove-cart-id="${escapeHtml(item.id)}" type="button">Remove</button></span>
     `;
     cartDiv.appendChild(div);
   });
@@ -622,6 +642,24 @@ window.addEventListener('DOMContentLoaded', () => {
   try {
     cart = JSON.parse(localStorage.getItem('cart')) || [];
   } catch(e) { cart = []; }
+  document.querySelectorAll('.add-btn[onclick]').forEach(button => {
+    const match = button.getAttribute('onclick')?.match(/addToCart\(\s*['"]?([^'")\s]+)['"]?\s*\)/);
+    if (match) button.dataset.productId = match[1];
+    button.removeAttribute('onclick');
+  });
+  document.addEventListener('click', event => {
+    const addButton = event.target.closest('.add-btn[data-product-id]');
+    if (addButton) {
+      event.preventDefault();
+      addToCart(addButton.dataset.productId, addButton);
+      return;
+    }
+    const removeButton = event.target.closest('.remove-btn[data-remove-cart-id]');
+    if (removeButton) {
+      event.preventDefault();
+      removeFromCart(removeButton.dataset.removeCartId);
+    }
+  });
   updateCartIcon();
 
   const searchInput = document.getElementById('search-input');

@@ -36,8 +36,8 @@ function renderCart() {
       <span style="margin-left:12px;">
         ${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(item.price * item.qty) : '₦' + (item.price * item.qty).toLocaleString()}
       </span>
-      <input type="number" min="1" value="${Number(item.qty) || 1}" style="width:48px;margin-left:12px;" onchange="updateQty('${safeId}', this.value)" />
-      <button onclick="removeFromCart('${safeId}')" style="margin-left:10px;background:#e53935;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;">Remove</button>
+      <input class="cart-quantity" data-cart-id="${safeId}" type="number" min="1" value="${Number(item.qty) || 1}" aria-label="Quantity for ${safeName}" style="width:48px;margin-left:12px;" />
+      <button class="remove-cart-item" data-cart-id="${safeId}" type="button" style="margin-left:10px;background:#e53935;color:#fff;border:none;border-radius:4px;padding:4px 10px;cursor:pointer;">Remove</button>
     `;
     cartDiv.appendChild(div);
   });
@@ -50,26 +50,42 @@ function renderCart() {
 } 
 
 function updateQty(id, qty) {
-  let cart = [];
   try {
-    cart = JSON.parse(localStorage.getItem('cart')) || [];
-  } catch(e) { cart = []; }
-  const item = cart.find(i => String(i.id) === String(id));
-  if (item && qty > 0) {
-    item.qty = parseInt(qty);
+    const cart = JSON.parse(localStorage.getItem('cart')) || [];
+    const quantity = Number.parseInt(qty, 10);
+    const item = cart.find(i => String(i.id) === String(id));
+    if (!item || !Number.isInteger(quantity) || quantity < 1) {
+      throw new Error('Enter a quantity of at least 1.');
+    }
+    item.qty = quantity;
     localStorage.setItem('cart', JSON.stringify(cart));
+    renderCart();
+    showCartActionFeedback('Cart quantity updated.');
+  } catch (error) {
+    showCartActionFeedback(error.message || 'Could not update the cart. Please try again.', true);
     renderCart();
   }
 }
 
 function removeFromCart(id) {
-  let cart = [];
   try {
-    cart = JSON.parse(localStorage.getItem('cart')) || [];
-  } catch(e) { cart = []; }
-  cart = cart.filter(item => String(item.id) !== String(id));
-  localStorage.setItem('cart', JSON.stringify(cart));
-  renderCart();
+    const cart = JSON.parse(localStorage.getItem('cart')) || [];
+    const updatedCart = cart.filter(item => String(item.id) !== String(id));
+    if (updatedCart.length === cart.length) throw new Error('That item is no longer in your cart.');
+    localStorage.setItem('cart', JSON.stringify(updatedCart));
+    renderCart();
+    showCartActionFeedback('Item removed from cart.');
+  } catch (error) {
+    showCartActionFeedback(error.message || 'Could not remove the item. Please try again.', true);
+  }
+}
+
+function showCartActionFeedback(message, isError = false) {
+  const status = document.getElementById('cartActionStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.style.color = isError ? '#c62828' : '#2e7d32';
+  status.style.display = 'block';
 }
 
 function getCartTotal() {
@@ -629,6 +645,24 @@ window.updateQty = updateQty;
 window.removeFromCart = removeFromCart;
 
 document.addEventListener('DOMContentLoaded', function() {
+  const cartContainer = document.getElementById('cart');
+  if (cartContainer) {
+    cartContainer.addEventListener('change', event => {
+      const input = event.target.closest('.cart-quantity');
+      if (input) updateQty(input.dataset.cartId, input.value);
+    });
+    cartContainer.addEventListener('click', event => {
+      const button = event.target.closest('.remove-cart-item');
+      if (button) removeFromCart(button.dataset.cartId);
+    });
+    cartContainer.addEventListener('error', event => {
+      const image = event.target;
+      if (image instanceof HTMLImageElement && image.dataset.fallbackSrc) {
+        image.src = image.dataset.fallbackSrc;
+        delete image.dataset.fallbackSrc;
+      }
+    }, true);
+  }
   renderCart();
   initCheckout();
 });

@@ -69,7 +69,7 @@
               <h1 style="color:var(--primary);margin-bottom:8px;">${esc(p.name)}</h1>
               <div style="font-size:1rem;color:var(--muted);margin-bottom:12px;">${esc(p.category || 'General')}${sub ? ' • ' + esc(sub) : ''}</div>
               <div style="font-size:1.8rem;font-weight:700;margin-bottom:20px;color:var(--text);">${esc(priceFormatted)}</div>
-              ${p.stock === 0 ? '<p style="color:#c62828;font-weight:600;margin-bottom:12px;">Out of stock</p>' : `<button class="add-btn" onclick="addToCart('${esc(pid)}')" style="max-width:240px;">Add to Cart</button>`}
+              ${p.stock === 0 ? '<p style="color:#c62828;font-weight:600;margin-bottom:12px;">Out of stock</p>' : `<button class="add-btn" data-product-id="${esc(pid)}" style="max-width:240px;">Add to Cart</button>`}
               <div style="margin-top:24px;color:var(--muted);font-size:0.95rem;line-height:1.6;">
                 <p><i class="fas fa-truck" style="margin-right:8px;"></i>Free shipping on orders over ₦100,000</p>
                 <p><i class="fas fa-shield-alt" style="margin-right:8px;"></i>Secure payment processing</p>

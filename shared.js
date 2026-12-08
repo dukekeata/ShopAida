@@ -110,7 +110,57 @@ const ShopAida = (function() {
     return true;
   }
 
-  document.addEventListener('DOMContentLoaded', updateAuthNav);
+  async function submitNewsletter(form) {
+    const input = form.querySelector('input[type="email"]');
+    const button = form.querySelector('button[type="submit"], button:not([type])');
+    let feedback = form.nextElementSibling;
+    if (!feedback || !feedback.classList.contains('newsletter-feedback')) {
+      feedback = document.createElement('div');
+      feedback.className = 'newsletter-feedback';
+      feedback.setAttribute('role', 'status');
+      feedback.setAttribute('aria-live', 'polite');
+      form.insertAdjacentElement('afterend', feedback);
+    }
+
+    const originalText = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Joining...';
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/api/newsletter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: input ? input.value.trim() : '' })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || data.message || 'Could not subscribe. Please try again.');
+      feedback.textContent = data.message || 'Thanks for subscribing!';
+      feedback.style.color = '#2e7d32';
+      form.reset();
+    } catch (error) {
+      feedback.textContent = error.message || 'Could not subscribe. Please check your connection and try again.';
+      feedback.style.color = '#c62828';
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('.newsletter-form')) return;
+    event.preventDefault();
+    submitNewsletter(form);
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('form[onsubmit]').forEach(form => form.removeAttribute('onsubmit'));
+    updateAuthNav();
+  });
 
   return {
     API_BASE,

@@ -83,7 +83,7 @@ try {
         <h1 style="color:var(--primary);margin-bottom:8px;">${escapeHtml(product.description || product.name)}</h1>
         <div style="font-size:1rem;color:var(--muted);margin-bottom:12px;">${escapeHtml(product.category)} ${product.subcategory ? '• ' + escapeHtml(product.subcategory) : ''}</div>
         <div style="font-size:1.8rem;font-weight:700;margin-bottom:20px;color:var(--text);" id="product-price">₦${new Intl.NumberFormat('en-NG').format(product.price)}</div>
-        <button class="add-btn" onclick="addToCart('${product.id}')" style="max-width:240px;">Add to Cart</button>
+        <button class="add-btn" data-product-id="${escapeHtml(product.id)}" style="max-width:240px;">Add to Cart</button>
         <div style="margin-top:24px;color:var(--muted);font-size:0.95rem;line-height:1.6;">
           <p><i class="fas fa-truck" style="margin-right:8px;"></i>Free shipping on orders over ₦100,000</p>
           <p><i class="fas fa-shield-alt" style="margin-right:8px;"></i>Secure payment processing</p>

@@ -257,7 +257,7 @@
         card.className = 'order-card';
         const addr = order.shippingAddress || {};
         const cancelBtn = order.status === 'pending'
-          ? `<div style="margin-top:12px;"><button onclick="cancelOrder('${esc(oid)}')" style="padding:6px 12px;background:#e53935;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;">Cancel Order</button></div>`
+          ? `<div style="margin-top:12px;"><button type="button" data-profile-action="cancel-order" data-order-id="${esc(oid)}" style="padding:6px 12px;background:#e53935;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;">Cancel Order</button></div>`
           : '';
         card.innerHTML = `
           <header class="order-card-header">
@@ -289,9 +289,10 @@
           credentials: 'include'
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to request verification email.');
         alert(data.message || 'Verification email sent.');
       } catch (err) {
-        alert('Failed to request verification email.');
+        alert(err.message || 'Failed to request verification email.');
       }
     }
 
@@ -311,7 +312,7 @@
         const addrText = [addr.street, addr.city, addr.state, addr.country, addr.zipCode].filter(Boolean).join(', ');
         const verifyHtml = currentUser.emailVerified
           ? '<span style="color:#2e7d32;font-weight:600;">Verified</span>'
-          : '<span style="color:#d97706;font-weight:600;">Unverified</span> <button onclick="requestVerification()" style="margin-left:8px;padding:3px 10px;border:1px solid #114b8c;background:#fff;color:#114b8c;border-radius:4px;cursor:pointer;font-size:0.8rem;">Verify Email</button>';
+          : '<span style="color:#d97706;font-weight:600;">Unverified</span> <button type="button" data-profile-action="request-verification" style="margin-left:8px;padding:3px 10px;border:1px solid #114b8c;background:#fff;color:#114b8c;border-radius:4px;cursor:pointer;font-size:0.8rem;">Verify Email</button>';
 
         document.getElementById('account-summary').textContent = `Welcome back, ${currentUser.firstName || currentUser.email || 'valued customer'}!`;
         document.getElementById('account-details').innerHTML = `
@@ -466,6 +467,16 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       if (!window.ShopAida.requireLogin('profile.html')) return;
+      document.addEventListener('click', event => {
+        const button = event.target.closest('[data-profile-action]');
+        if (!button) return;
+        event.preventDefault();
+        if (button.dataset.profileAction === 'cancel-order') {
+          cancelOrder(button.dataset.orderId);
+        } else if (button.dataset.profileAction === 'request-verification') {
+          requestVerification();
+        }
+      });
       loadProfile();
       loadOrders();
     });

@@ -94,7 +94,7 @@
     <section style="margin-top:32px;">
       <div class="admin-heading" style="margin-bottom: 12px; align-items: center;">
         <h2 style="margin: 0;">Manage Products</h2>
-        <button class="primary-btn" onclick="openProductModal()" style="padding: 8px 16px; border:none; background:var(--primary); color:#fff; border-radius:6px; cursor:pointer;">+ Add Product</button>
+        <button class="primary-btn" data-admin-action="open-product-modal" style="padding: 8px 16px; border:none; background:var(--primary); color:#fff; border-radius:6px; cursor:pointer;">+ Add Product</button>
       </div>
       <div class="table-container">
         <table class="dashboard-table" id="productsTable">
@@ -206,7 +206,7 @@
           <label for="prodActive" style="margin:0;">Active (visible in storefront)</label>
         </div>
         <div class="modal-actions">
-          <button type="button" onclick="closeProductModal()" style="padding:8px 16px; cursor:pointer; background: transparent; border: 1px solid #ccc; border-radius: 6px;">Cancel</button>
+          <button type="button" data-admin-action="close-product-modal" style="padding:8px 16px; cursor:pointer; background: transparent; border: 1px solid #ccc; border-radius: 6px;">Cancel</button>
           <button type="submit" class="primary-btn" style="padding:8px 16px; border:none; background:var(--primary); color:#fff; border-radius: 6px; cursor:pointer;">Save</button>
         </div>
       </form>
@@ -376,7 +376,7 @@
               <select id="${selectId}" style="padding:4px 6px;border:1px solid #ccc;border-radius:4px;">
                 ${statuses.map(s => `<option value="${s}" ${order.status === s ? 'selected' : ''}>${s}</option>`).join('')}
               </select>
-              <button onclick="updateOrderStatus('${esc(oid)}', '${selectId}')" style="background:#114b8c;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">Save</button>
+              <button data-admin-action="update-order-status" data-order-id="${esc(oid)}" data-select-id="${selectId}" style="background:#114b8c;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">Save</button>
             </div>
           </td>
         `;
@@ -404,8 +404,8 @@
           <td>${window.ShopAida.formatCurrency(p.price)}</td>
           <td>${createStatusChip(isActive ? 'active' : 'inactive')}</td>
           <td>
-            <button onclick="editProduct('${esc(pid)}')" style="background:#fbc02d;color:#000;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;margin-right:6px;">Edit</button>
-            <button onclick="deleteProduct('${esc(pid)}')" style="background:#e53935;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;">Delete</button>
+            <button data-admin-action="edit-product" data-product-id="${esc(pid)}" style="background:#fbc02d;color:#000;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;margin-right:6px;">Edit</button>
+            <button data-admin-action="delete-product" data-product-id="${esc(pid)}" style="background:#e53935;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;">Delete</button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -598,8 +598,8 @@
           <td>${createStatusChip(active ? 'active' : 'inactive')}</td>
           <td>${esc(formatDate(u.createdAt))}</td>
           <td>
-            <button onclick="toggleUserRole('${esc(uid)}', '${newRole}')" style="${roleBtnStyle}color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;margin-right:6px;">${roleBtnText}</button>
-            <button onclick="toggleUserStatus('${esc(uid)}', ${!active})" style="${statusBtnStyle}color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">${statusBtnText}</button>
+            <button data-admin-action="toggle-user-role" data-user-id="${esc(uid)}" data-role="${newRole}" style="${roleBtnStyle}color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;margin-right:6px;">${roleBtnText}</button>
+            <button data-admin-action="toggle-user-status" data-user-id="${esc(uid)}" data-active="${!active}" style="${statusBtnStyle}color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">${statusBtnText}</button>
           </td>
         `;
         tbody.appendChild(row);
@@ -673,6 +673,36 @@
         statusEl.textContent = err.message;
       }
     }
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest('[data-admin-action]');
+      if (!button) return;
+      event.preventDefault();
+
+      switch (button.dataset.adminAction) {
+        case 'open-product-modal':
+          openProductModal();
+          break;
+        case 'close-product-modal':
+          closeProductModal();
+          break;
+        case 'update-order-status':
+          updateOrderStatus(button.dataset.orderId, button.dataset.selectId);
+          break;
+        case 'edit-product':
+          editProduct(button.dataset.productId);
+          break;
+        case 'delete-product':
+          deleteProduct(button.dataset.productId);
+          break;
+        case 'toggle-user-role':
+          toggleUserRole(button.dataset.userId, button.dataset.role);
+          break;
+        case 'toggle-user-status':
+          toggleUserStatus(button.dataset.userId, button.dataset.active === 'true');
+          break;
+      }
+    });
 
     document.addEventListener('DOMContentLoaded', () => {
       if (!window.ShopAida.requireLogin('admin.html')) return;
