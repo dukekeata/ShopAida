@@ -75,11 +75,20 @@ router.post('/register', validateRegister, async (req, res, next) => {
         lastName: lastName || ''
       });
 
+      const verificationToken = crypto.randomBytes(32).toString('hex');
+      user.emailVerificationToken = verificationToken;
+      user.emailVerificationExpiry = new Date(Date.now() + 24 * 3600000);
+      const baseUrl = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${verificationToken}`;
+      const verificationDelivery = await sendVerificationEmail(user.email, verifyUrl);
+
       const token = generateToken(user._id, user.email, user.role || 'user');
       setAuthCookie(res, token);
 
       res.status(201).json({
-        message: 'User registered successfully (in-memory mode)',
+        message: verificationDelivery?.delivered
+          ? 'User registered successfully. Verification email sent.'
+          : 'User registered successfully. Verification email could not be sent.',
         token,
         user: memoryStore.getUserData(user)
       });
@@ -99,13 +108,22 @@ router.post('/register', validateRegister, async (req, res, next) => {
         role: 'user'
       });
 
+      const verificationToken = crypto.randomBytes(32).toString('hex');
+      user.emailVerificationToken = verificationToken;
+      user.emailVerificationExpiry = new Date(Date.now() + 24 * 3600000);
       await user.save();
+
+      const baseUrl = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+      const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${verificationToken}`;
+      const verificationDelivery = await sendVerificationEmail(user.email, verifyUrl);
 
       const token = generateToken(user._id, user.email, user.role || 'user');
       setAuthCookie(res, token);
 
       res.status(201).json({
-        message: 'User registered successfully',
+        message: verificationDelivery?.delivered
+          ? 'User registered successfully. Verification email sent.'
+          : 'User registered successfully. Verification email could not be sent.',
         token,
         user: user.toJSON()
       });
@@ -428,27 +446,43 @@ router.post('/forgot-password', validateForgotPassword, async (req, res, next) =
     const resetExpiry = new Date(Date.now() + 3600000); // 1 hour
 
     const useMemoryStore = memoryStore.isEnabled() && mongoose.connection.readyState !== 1;
+    let accountFound = false;
 
     if (useMemoryStore) {
       const user = await memoryStore.findUserByEmail(sanitizedEmail);
       if (user) {
+        accountFound = true;
         user.passwordResetToken = resetToken;
         user.passwordResetExpiry = resetExpiry;
       }
     } else {
       const user = await User.findOne({ email: sanitizedEmail });
       if (user) {
+        accountFound = true;
         user.passwordResetToken = resetToken;
         user.passwordResetExpiry = resetExpiry;
         await user.save();
       }
     }
 
-    const resetUrl = `${req.protocol}://${req.get('host')}/login.html?token=${resetToken}`;
-    await sendPasswordResetEmail(sanitizedEmail, resetToken, resetUrl);
+    if (!accountFound) {
+      return res.json({
+        message: 'If an account with that email exists, a password reset email has been sent.'
+      });
+    }
+
+    const baseUrl = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const resetUrl = `${baseUrl}/login.html?token=${resetToken}`;
+    const delivery = await sendPasswordResetEmail(sanitizedEmail, resetToken, resetUrl);
+
+    if (!delivery?.delivered) {
+      return res.status(503).json({
+        error: 'Password reset email could not be sent right now. Please try again later.'
+      });
+    }
 
     const responsePayload = {
-      message: 'If an account with that email exists, a password reset email has been sent.'
+      message: 'Password reset link sent. Please check your email.'
     };
     if (process.env.NODE_ENV !== 'production') {
       responsePayload.resetToken = resetToken;

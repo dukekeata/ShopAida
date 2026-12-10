@@ -57,7 +57,9 @@ async function initTransporter() {
 
 async function sendEmail(options) {
   const tp = await initTransporter();
-  if (!tp) return;
+  if (!tp) {
+    return { delivered: false, reason: 'Email delivery is not configured.' };
+  }
 
   try {
     const info = await tp.sendMail({
@@ -69,8 +71,10 @@ async function sendEmail(options) {
     if (previewUrl) {
       console.log('📧 Preview URL: %s', previewUrl);
     }
+    return { delivered: true, messageId: info.messageId, previewUrl };
   } catch (error) {
     console.error('Error sending email:', error);
+    return { delivered: false, reason: error.message || 'Email delivery failed.' };
   }
 }
 
@@ -109,7 +113,7 @@ const sendPasswordResetEmail = async (userEmail, resetToken, resetUrl) => {
   console.log(`🔑 PASSWORD RESET TOKEN for ${userEmail}: ${resetToken}`);
   console.log(`🔗 RESET URL: ${resetUrl}`);
 
-  await sendEmail({
+  return sendEmail({
     to: userEmail,
     subject: 'Password Reset Request - ShopAida',
     html: `
