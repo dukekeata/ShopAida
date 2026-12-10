@@ -115,31 +115,36 @@
     <section id="products" class="products-section home-products">
       <h2 class="products-title">Curated Selection</h2>
       <div class="product-controls">
-        <!-- Categories / segments -->
-        <div id="categories-container" class="categories-container">
-          <!-- Categories rendered dynamically by script.js -->
-        </div>
-        <label for="search-input" class="filter-group">
+        <label for="search-input" class="filter-group product-search">
           <i class="fas fa-search" aria-hidden="true"></i>
           <input id="search-input" class="filter-input" type="search" placeholder="Search products" aria-label="Search products" />
         </label>
-        <div class="filter-group">
-          <label for="price-min" class="filter-label">Min ₦</label>
-          <input id="price-min" class="filter-input filter-input--small" type="number" min="0" step="1" placeholder="0" aria-label="Minimum price" />
-          <label for="price-max" class="filter-label">Max ₦</label>
-          <input id="price-max" class="filter-input filter-input--small" type="number" min="0" step="1" placeholder="Any" aria-label="Maximum price" />
+        <button id="mobile-filter-toggle" class="filter-toggle" type="button" aria-expanded="false" aria-controls="filter-options">
+          <i class="fas fa-sliders-h" aria-hidden="true"></i>
+          <span>Filters</span>
+        </button>
+        <div id="filter-options" class="filter-options">
+          <div id="categories-container" class="categories-container" aria-label="Filter by category">
+            <!-- Categories rendered dynamically by script.js -->
+          </div>
+          <div class="filter-group price-filter-group">
+            <label for="price-min" class="filter-label">Min ₦</label>
+            <input id="price-min" class="filter-input filter-input--small" type="number" min="0" step="1" placeholder="0" aria-label="Minimum price" />
+            <label for="price-max" class="filter-label">Max ₦</label>
+            <input id="price-max" class="filter-input filter-input--small" type="number" min="0" step="1" placeholder="Any" aria-label="Maximum price" />
+          </div>
+          <label for="sort-select" class="filter-group sort-filter-group">
+            <span class="filter-label">Sort</span>
+            <select id="sort-select" class="filter-select" aria-label="Sort products">
+              <option value="default">Featured</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="name-asc">Name: A → Z</option>
+              <option value="name-desc">Name: Z → A</option>
+            </select>
+          </label>
+          <button id="reset-filters" class="filter-reset" type="button">Reset</button>
         </div>
-        <label for="sort-select" class="filter-group">
-          <span class="filter-label">Sort</span>
-          <select id="sort-select" class="filter-select" aria-label="Sort products">
-            <option value="default">Featured</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-            <option value="name-asc">Name: A → Z</option>
-            <option value="name-desc">Name: Z → A</option>
-          </select>
-        </label>
-        <button id="reset-filters" class="filter-reset">Reset</button>
       </div>
       <div id="loading-spinner" class="loading-spinner" role="status" aria-live="polite" aria-atomic="true">
         <div class="spinner loading-icon" aria-hidden="true"></div>
@@ -158,11 +163,8 @@
         <img src="images/logo-mark.png" class="logo-mark" alt="ShopAida Logo" />
         <h3 class="footer-brand-title">ShopAida</h3>
         <p>Your premier destination for curated elegance in fragrances, body care, and hair essentials. We deliver luxury to your doorstep with every order.</p>
-        <div class="footer-social">
-          <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
-          <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-          <a href="#" aria-label="Twitter"><i class="fab fa-x-twitter"></i></a>
-          <a href="#" aria-label="Pinterest"><i class="fab fa-pinterest-p"></i></a>
+        <div class="footer-social" aria-label="Social links">
+          <span>Follow us soon</span>
         </div>
       </div>
       

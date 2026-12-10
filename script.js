@@ -91,7 +91,13 @@ async function loadProducts() {
       spinner.setAttribute('aria-hidden', 'true');
     }
     if (loadingMessage) loadingMessage.textContent = 'Failed to load products.';
-    if (grid) grid.innerHTML = '<div style="color:#e53935;font-weight:600;text-align:center;padding:32px;">Failed to load products. Please try again later.<br><span style="font-size:0.95em;color:#888;">Check that you are running a local server and products.json is present.</span></div>';
+    if (grid) grid.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1;color:#c62828;">
+        <p style="margin:0 0 12px;">Products could not be loaded. Please try again.</p>
+        <button type="button" id="retry-products" class="primary-btn">Retry</button>
+      </div>
+    `;
+    document.getElementById('retry-products')?.addEventListener('click', loadProducts);
   }
 }
 
@@ -112,8 +118,17 @@ function renderCategories() {
   allBtn.textContent = 'All';
   allBtn.className = 'cat-btn';
   allBtn.classList.add('active');
-  allBtn.onclick = () => { setCategoryFilter(null, null); };
+  allBtn.dataset.categoryFilter = '';
   container.appendChild(allBtn);
+
+  if (!container.dataset.filterListenerBound) {
+    container.addEventListener('click', event => {
+      const button = event.target.closest('button[data-category-filter]');
+      if (!button || !container.contains(button)) return;
+      setCategoryFilter(button.dataset.categoryFilter || null, button.dataset.subcategoryFilter || null);
+    });
+    container.dataset.filterListenerBound = 'true';
+  }
 
   // populate category select in header (marketplace-style)
   const catSelect = document.getElementById('category-select');
@@ -125,12 +140,14 @@ function renderCategories() {
       opt.textContent = category;
       catSelect.appendChild(opt);
     });
-    catSelect.onchange = () => { 
-      const selectedCategory = catSelect.value || null;
-      setCategoryFilter(selectedCategory, null);
-      // Update button active state
-      updateCategoryButtons(selectedCategory, null);
-    };
+    if (!catSelect.dataset.filterListenerBound) {
+      catSelect.addEventListener('change', () => {
+        const selectedCategory = catSelect.value || null;
+        setCategoryFilter(selectedCategory, null);
+        updateCategoryButtons(selectedCategory, null);
+      });
+      catSelect.dataset.filterListenerBound = 'true';
+    }
   }
 
   Object.keys(map).forEach(category => {
@@ -138,7 +155,7 @@ function renderCategories() {
     catBtn.textContent = category;
     catBtn.title = category;
     catBtn.className = 'cat-btn';
-    catBtn.onclick = () => { setCategoryFilter(category, null); };
+    catBtn.dataset.categoryFilter = category;
     container.appendChild(catBtn);
 
     // add small subcategory buttons
@@ -149,10 +166,14 @@ function renderCategories() {
       const cleanSub = String(sub).replace(category + ' — ', '').replace(category + ' - ', '');
       subBtn.textContent = cleanSub;
       subBtn.className = 'sub-btn';
-      subBtn.onclick = (e) => { e.stopPropagation(); setCategoryFilter(category, sub); };
+      subBtn.dataset.categoryFilter = category;
+      subBtn.dataset.subcategoryFilter = sub;
+      subBtn.hidden = window.matchMedia('(max-width: 600px)').matches;
       container.appendChild(subBtn);
     });
   });
+
+  updateCategoryButtons(currentCategory, currentSubcategory);
 
   // Render clickable category image gallery (if present on page)
   const gallery = document.getElementById('category-gallery');
@@ -161,13 +182,24 @@ function renderCategories() {
     Object.keys(map).forEach(category => {
       const imgSrc = categoryImages[category] || (products.find(p => p.category === category)?.image) || '';
       const a = document.createElement('a');
-      a.href = '#';
+      a.href = '#products';
       a.className = 'category-card';
-      a.onclick = (e) => { e.preventDefault(); setCategoryFilter(category, null); window.scrollTo({ top: document.getElementById('products').offsetTop - 80, behavior: 'smooth' }); };
+      a.dataset.categoryFilter = category;
       const safeImgSrc = escapeHtml(imgSrc.startsWith('http') || imgSrc.startsWith('/') ? imgSrc : getRootPath() + imgSrc);
       a.innerHTML = `<img src="${safeImgSrc}" alt="${escapeHtml(category)}" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /><div class="category-label">${escapeHtml(category)}</div>`;
       gallery.appendChild(a);
     });
+
+    if (!gallery.dataset.categoryListenerBound) {
+      gallery.addEventListener('click', event => {
+        const card = event.target.closest('.category-card[data-category-filter]');
+        if (!card) return;
+        event.preventDefault();
+        setCategoryFilter(card.dataset.categoryFilter, null);
+        document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      gallery.dataset.categoryListenerBound = 'true';
+    }
   }
 }
 
@@ -182,7 +214,11 @@ function getFilteredProducts() {
   if (currentSubcategory) filtered = filtered.filter(p => p.subcategory === currentSubcategory);
 
   const q = searchInput?.value.trim().toLowerCase() || '';
-  if (q) filtered = filtered.filter(p => p.name.toLowerCase().includes(q));
+  if (q) filtered = filtered.filter(p => {
+    const tags = Array.isArray(p.tags) ? p.tags.join(' ') : '';
+    const searchable = [p.name, p.description, p.category, p.subcategory, tags].filter(Boolean).join(' ').toLowerCase();
+    return searchable.includes(q);
+  });
 
   const min = parseFloat(priceMin?.value);
   const max = parseFloat(priceMax?.value);
@@ -227,6 +263,9 @@ function setCategoryFilter(category, subcategory) {
 function updateCategoryButtons(category, subcategory) {
   const buttons = document.querySelectorAll('#categories-container button');
   buttons.forEach(b => {
+    if (b.classList.contains('sub-btn')) {
+      b.hidden = window.matchMedia('(max-width: 600px)').matches && (!category || b.dataset.categoryFilter !== category);
+    }
     const btnText = b.textContent.trim();
     const isAllBtn = btnText === 'All';
     const isActive = isAllBtn ? !category : (btnText === category || btnText === (subcategory ? subcategory.replace(category + ' — ', '') : ''));
@@ -250,6 +289,7 @@ function createProductCard(product) {
     const safeName = escapeHtml(product.name || 'Product');
     const safeSub = escapeHtml(product.subcategory || product.category || '');
     const safeId = escapeHtml(product.id);
+    const outOfStock = Number(product.stock) === 0;
 
     productCard.innerHTML = `
       <a href="${productUrl}">
@@ -259,7 +299,9 @@ function createProductCard(product) {
       <div class="product-sub">${safeSub}</div>
       <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
       <div class="product-actions">
-        <button class="add-btn" data-product-id="${safeId}">Add</button>
+        ${outOfStock
+          ? '<button class="add-btn" type="button" disabled>Out of stock</button>'
+          : `<button class="add-btn" type="button" data-product-id="${safeId}">Add</button>`}
         <a class="view-btn" href="${productUrl}">View</a>
       </div>
     `;
@@ -367,6 +409,7 @@ function buildCarousel(items, opts = {}) {
     const productUrl = getProductUrl(product);
     const imgSrc = (product.image && (product.image.startsWith('http://') || product.image.startsWith('https://'))) ? product.image : (getRootPath() + (product.image || 'images/placeholder.svg'));
     const safeName = escapeHtml(product.name);
+    const outOfStock = Number(product.stock) === 0;
     slide.innerHTML = `
       <div class="product-card" role="listitem" tabindex="0">
         <a href="${productUrl}"><img src="${escapeHtml(imgSrc)}" alt="${safeName}" class="product-img-frame" loading="lazy" onerror="this.onerror=null;this.src='${getRootPath()}images/placeholder.svg';" /></a>
@@ -374,7 +417,9 @@ function buildCarousel(items, opts = {}) {
         <div class="product-sub">${escapeHtml(product.category || '')}</div>
         <div class="product-price">${window.ShopAida && window.ShopAida.formatCurrency ? window.ShopAida.formatCurrency(product.price) : '₦' + product.price}</div>
         <div class="product-actions">
-          <button class="add-btn" data-product-id="${escapeHtml(product.id)}">Add</button>
+          ${outOfStock
+            ? '<button class="add-btn" type="button" disabled>Out of stock</button>'
+            : `<button class="add-btn" type="button" data-product-id="${escapeHtml(product.id)}">Add</button>`}
           <a class="view-btn" href="${productUrl}">View</a>
         </div>
       </div>
@@ -417,8 +462,26 @@ function buildCarousel(items, opts = {}) {
 
   // autoplay controls
   let timer = null;
-  function startAutoplay() { if (!autoplay) return; stopAutoplay(); timer = setInterval(() => { next.click(); }, interval); carousel._autoplayTimer = timer; }
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function startAutoplay() {
+    if (!autoplay || paused) return;
+    stopAutoplay();
+    timer = setInterval(() => { next.click(); }, interval);
+    carousel._autoplayTimer = timer;
+  }
   function stopAutoplay() { if (timer) { clearInterval(timer); timer = null; carousel._autoplayTimer = null; } }
+
+  const pauseButton = document.createElement('button');
+  pauseButton.type = 'button';
+  pauseButton.className = 'carousel-pause';
+  pauseButton.setAttribute('aria-label', paused ? 'Start carousel' : 'Pause carousel');
+  pauseButton.textContent = paused ? 'Play' : 'Pause';
+  pauseButton.addEventListener('click', () => {
+    paused = !paused;
+    pauseButton.textContent = paused ? 'Play' : 'Pause';
+    pauseButton.setAttribute('aria-label', paused ? 'Start carousel' : 'Pause carousel');
+    if (paused) stopAutoplay(); else startAutoplay();
+  });
 
   // wire scroll updates to indicators
   track.addEventListener('scroll', debounceLocal(updateActiveIndicator, 120));
@@ -427,6 +490,7 @@ function buildCarousel(items, opts = {}) {
   carousel.appendChild(prev);
   carousel.appendChild(next);
   carousel.appendChild(indicators);
+  carousel.appendChild(pauseButton);
 
   // create dots AFTER slides exist so we can measure them
   const slides = Array.from(track.querySelectorAll('.carousel-slide'));
@@ -667,6 +731,17 @@ window.addEventListener('DOMContentLoaded', () => {
   const priceMax = document.getElementById('price-max');
   const sortSelect = document.getElementById('sort-select');
   const resetBtn = document.getElementById('reset-filters');
+  const filterToggle = document.getElementById('mobile-filter-toggle');
+  const filterOptions = document.getElementById('filter-options');
+
+  if (filterToggle && filterOptions) {
+    filterToggle.addEventListener('click', () => {
+      const expanded = filterToggle.getAttribute('aria-expanded') === 'true';
+      filterToggle.setAttribute('aria-expanded', String(!expanded));
+      filterOptions.classList.toggle('is-open', !expanded);
+    });
+  }
+  window.addEventListener('resize', () => updateCategoryButtons(currentCategory, currentSubcategory));
 
   // wire the global search form in header (top-search)
   const globalForm = document.querySelector('.top-search');
