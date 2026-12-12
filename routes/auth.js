@@ -477,7 +477,8 @@ router.post('/forgot-password', validateForgotPassword, async (req, res, next) =
 
     if (!delivery?.delivered) {
       return res.status(503).json({
-        error: 'Password reset email could not be sent right now. Please try again later.'
+        error: 'Password reset email could not be sent right now. Please try again later.',
+        ...(process.env.NODE_ENV !== 'production' && { reason: delivery?.reason })
       });
     }
 

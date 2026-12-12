@@ -18,6 +18,7 @@ async function initTransporter() {
 
   if (hasSmtpConfig()) {
     const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+    console.log(`📧 SMTP configured: host=${process.env.SMTP_HOST}, port=${port}, user=${process.env.SMTP_USER ? 'set' : 'missing'}, from=${process.env.SMTP_FROM ? 'set' : 'default'}`);
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port,
@@ -73,7 +74,12 @@ async function sendEmail(options) {
     }
     return { delivered: true, messageId: info.messageId, previewUrl };
   } catch (error) {
-    console.error('Error sending email:', error);
+    console.error('Error sending email:', {
+      code: error.code || 'UNKNOWN',
+      responseCode: error.responseCode || null,
+      command: error.command || null,
+      message: error.message || 'Email delivery failed.'
+    });
     return { delivered: false, reason: error.message || 'Email delivery failed.' };
   }
 }
